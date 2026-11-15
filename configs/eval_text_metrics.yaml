@@ -1,0 +1,23 @@
+# Text-overlap evaluation (BLEU / ROUGE / exact match / token F1)
+# Used by: python -m ksl_assistant.evaluation.text_metrics --config configs/eval_text_metrics.yaml
+run_name: qwen3.8-27b_base_v1
+
+input: tests/fixtures/sample_answers.jsonl      # on Ibex: data/answers/<run>.jsonl
+output_dir: logs/eval/text_metrics/qwen3.8-27b_base_v1
+
+# Field names in the answers file (change these if your files use other names)
+fields:
+  id: question_id
+  answer: answer
+  reference: reference_answer
+  group: persona          # results are also averaged per persona; set to null to skip
+
+tags:
+  model: qwen3.8-27b
+  adapter: none           # e.g. lora_v1 after fine-tuning
+  prompt_version: v1
+
+mlflow:
+  enabled: false          # true on Ibex once the MLflow server is running
+  tracking_uri: http://localhost:5000
+  experiment: ksl-assistant-eval

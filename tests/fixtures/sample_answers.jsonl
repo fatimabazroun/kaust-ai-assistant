@@ -1,0 +1,4 @@
+{"question_id": "Q1", "persona": "new_user", "answer": "Use the sbatch command followed by your job script, for example sbatch job.sh.", "reference_answer": "Submit a batch job with sbatch followed by the job script name, e.g. sbatch job.sh."}
+{"question_id": "Q2", "persona": "new_user", "answer": "Run squeue -u $USER to see your jobs.", "reference_answer": "Run squeue -u $USER to see your jobs."}
+{"question_id": "Q3", "persona": "troubleshooting", "answer": "The job was killed because it ran out of memory; request more with --mem.", "reference_answer": "An OUT_OF_MEMORY state means the job exceeded its memory request. Increase it with the --mem option."}
+{"question_id": "Q4", "persona": "out_of_scope", "answer": "I could not find this in the KSL documentation.", "reference_answer": ""}
