@@ -156,6 +156,7 @@ switched. About 14 minutes per build, most of it the check (334 questions throug
 | Docs update on the server | `scripts/update_index.sh --docs-path <docs repo>` (the GitHub workflow calls this) |
 | Test a running copy | `python scripts/smoke_test.py --url <url> --out logs/smoke.md --oos data/check/out_of_scope_questions.jsonl` |
 | The chatbot with vLLM on Ibex, with tests | `sbatch --export=ALL,BACKEND=vllm,SMOKE=1,CALIBRATE=1 scripts/slurm/serve_chatbot.sbatch` |
+| 200-question benchmark (answers, then judges, then report) | `scripts/slurm/benchmark.sbatch` (`PHASE=answers`, then `PHASE=judge`), then `python -m ksl_assistant.evaluation.benchmark.report` ([below](#the-benchmark)) |
 | Quick-refusal level | `python -m ksl_assistant.evaluation.refusal_threshold --qdrant-url <url>` |
 | Monthly popular questions | `python -m ksl_assistant.insights.popular_questions` (1st of the month; then a person approves) |
 | Deployment | [deploy.md](deploy.md) |
@@ -175,6 +176,24 @@ The log prints an `ssh -N -L 8000:<node>:<port> …@ilogin.ibex.kaust.edu.sa` co
 Mac (leave it open), then open http://localhost:8000/widget/demo.html. It stays up for 3 hours (`HOURS=…` to
 change), or `scancel <job>`. It uses the index the automatic update built (`ksl_docs`) and the existing `deepeval`
 venv, so nothing needs installing.
+
+## The benchmark
+
+The same 200 questions (`data/benchmark/benchmark_questions.csv`, 184 answerable, 16 out of scope), judges and
+prompts as every experiment, so numbers compare with the model choice. The judge code is copied unchanged from the
+experiments repository; only file paths differ.
+
+1. **Answers** (`evaluation/benchmark/answer.py`): each question goes through the real chatbot flow (search, quick
+   refusal, the answer model) with the chatbot's settings; `KSL_SYSTEM_PROMPT` picks the instructions and
+   `KSL_BACKEND` the model server. Several runs can share one model server (`RUNS="name:instructions ..."`).
+2. **Refusals** (llama3.1:70b): the exact refusal sentence counts without the judge; anything else is judged.
+3. **Faithfulness** (llama3.1:70b): each claim of the answer checked against the 5 chunks, quotes verified.
+4. **Correctness** (llama3.3:70b): each reviewed reference fact (`data/benchmark/reference_facts.jsonl`) present,
+   missing or contradicted; essential facts weigh 1, supplementary 0.5.
+5. **Report**: wrong refusals, correctness (refusals as 0, and answered only), faithfulness, out-of-scope refused,
+   median time, and the questions that got better or worse against the first run given.
+
+Run any change to the instructions, the model or its server through it before using it in the chatbot.
 
 ## Tips and known issues
 

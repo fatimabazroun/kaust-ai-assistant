@@ -38,7 +38,7 @@ class Assistant:
     def __init__(self, s, model=None, searcher=None):
         from ..llm.models import load_model
         self.lock = threading.Lock()                    # one GPU: one answer at a time (hf backend)
-        self.system_prompt = load("system_prompt")
+        self.system_prompt = load(s.system_prompt)
         if searcher is None:
             from ..retrieval.search import Searcher
             searcher = Searcher(s.qdrant_url, s.collection, top_k=s.top_k, candidates=s.candidates)

@@ -4,6 +4,7 @@ data/*
 !data/check/
 data/check/*
 !data/check/*.jsonl
+!data/benchmark/
 !data/faq/
 data/faq/*
 !data/faq/.gitkeep

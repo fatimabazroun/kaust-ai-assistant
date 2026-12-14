@@ -79,6 +79,9 @@ if [ "$BACKEND" = "vllm" ]; then
     # Ibex compute nodes have no CUDA 12.8+ compiler (nvcc), so nothing may be compiled on the fly:
     # eager mode (no CUDA-graph capture / torch.compile) and no FlashInfer JIT kernels. VLLM_EAGER=0 turns this off
     # on a machine with nvcc (faster).
+    # VLLM_QUANT=bitsandbytes: the model in 4 bits (nf4) inside vLLM, like the tested in-process model (~17 GB
+    # instead of ~54 GB). Empty = full precision (bf16).
+    [ -n "${VLLM_QUANT:-}" ] && VLLM_ARGS+=(--quantization "$VLLM_QUANT")
     if [ "${VLLM_EAGER:-1}" = "1" ]; then
         VLLM_ARGS+=(--enforce-eager)
         export VLLM_USE_FLASHINFER_SAMPLER=0 VLLM_ATTENTION_BACKEND=${VLLM_ATTENTION_BACKEND:-FLASH_ATTN}

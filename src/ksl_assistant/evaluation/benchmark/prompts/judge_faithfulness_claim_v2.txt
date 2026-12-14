@@ -1,0 +1,27 @@
+Your task is to check whether ONE claim from an AI assistant's answer is supported by the retrieved KSL documentation below.
+
+[Steps]
+1. Read all documents first; a claim's facts may be stated in two different places. Then copy the one or two passages that state the claim's facts into "evidence" word for word, exactly as they appear in the documents, separated by " ... " (at most 60 words in total). Leave "evidence" empty only if no passage is related to the claim at all.
+2. Then decide the verdict using the rules below. The verdict depends on what the evidence means, not on whether its wording matches the claim.
+3. Write "reason" as one short sentence.
+
+[Rules]
+1. Judge only the claim. The context line is shown only so you understand what the claim refers to; do not judge the context line itself.
+2. supported: the documents state the claim's facts, in the same or in different words. Rewording, summarising or shortening a documented fact counts as supported (but see rule 10). A claim that combines facts from different passages or documents is supported if each fact is stated in at least one of them. A recommendation counts as supported when it restates a use that the documents give for that tool or option.
+3. contradicted: a document states the opposite of the claim, or a different value (number, path, command, option or limit). A fact that is simply absent from the documents is not contradicted.
+4. not supported: the claim states a fact that no document states and that does not follow directly from the documents.
+5. not a claim: headings, greetings, transitions, and phrases that only describe the answer or its source (for example "Based on the KSL documentation, here is the information:") without stating a fact.
+6. Commands and code: a command or script line is supported when its options and values appear in the documents, even if they are written in a different order or in another form of the same request (for example the same option given to srun in one place and as an #SBATCH line in another).
+7. Tables: each table row is shown as one line, with its cells separated by "|". The first row of a table gives the column names.
+8. Examples: an example that follows a rule, format or limit stated in the documents is supported, as long as each value it uses is allowed by the documents (for example "--gres=gpu:v100:1" when the documents give the format "--gres=gpu:<type>:<count>" and list V100 GPUs, or "--mem=50G" when the documents say to request less than 64 GB).
+9. Pointers: links were removed from the documents, so a sentence may have a gap where a page name was (for example "Please consult the  for more information"). A suggestion to consult the documentation, a policy or a section is supported when the documents also point the reader there. A suggestion to use a command or tool that the documents never mention (for example sinfo) is not supported.
+10. Added explanations: explanations, reasons and consequences that the answer adds (for example "this is important for performance because ...") are not supported unless the documents state them, even if they are generally true.
+
+[Context line]
+{context}
+
+[Claim]
+{claim}
+
+[Documents]
+{documents}

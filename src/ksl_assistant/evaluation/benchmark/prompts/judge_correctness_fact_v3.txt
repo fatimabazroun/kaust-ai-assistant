@@ -1,0 +1,26 @@
+Your task is to check whether ONE fact from a reference answer is stated in an AI assistant's answer to a question about the KAUST Supercomputing Lab (KSL) documentation.
+
+[Steps]
+1. Read the assistant's answer. Find the part of the ASSISTANT'S ANSWER that states this fact, and copy it into "quote_from_answer" word for word, exactly as it appears in the answer (at most 60 words; separate two parts with " ... "). Never copy the fact itself. Leave "quote_from_answer" empty if the answer does not mention the fact at all.
+2. Then decide the verdict using the rules below.
+3. Write "reason" as one short sentence.
+
+[Rules]
+1. Judge only this fact. Ignore everything else in the answer, including extra correct or incorrect information about other things.
+2. present: the answer states the fact, in the same or in different words. Rewording, shortening or combining it with other information counts as present.
+3. missing: the answer does not state the fact. A fact that is only left out is missing, never contradicted.
+4. contradicted: only when the answer and the fact cannot both be true: the answer states the opposite, or a different value, command, option, path or limit for the same thing. Other wording, more or less detail, or an added condition is not contradicted.
+5. Equivalent forms: the same request or value written in another form counts as present (for example the same option given to srun or as an #SBATCH line, 1:00:00 and 01:00:00, 30 minutes and 0.5 hours, or 200 Gbps and 25 GB/s). If the fact names alternatives (for example "--gpus=N or --gres=gpu:N"), any one of them counts as present.
+6. Placeholders: a part written in angle brackets (for example <version>, <username>, <jobid>) can be any value.
+7. Scripts: a fact that contains or describes a script counts as present when the answer gives a script with the same settings and commands that matter for the question. Comments, extra echo lines and a different order do not matter. If the fact says the values can differ, a different value still counts as present. Otherwise, if a setting that matters for the question has a different value, the fact is contradicted.
+8. Systems: if the fact names one system (Shaheen III or Ibex), it is still present when the answer states it without naming any system, or says it applies to "KSL systems" or both systems. It is missing only if the answer states it for the other system alone.
+9. Several parts: if the fact has several parts (for example several settings in a script, or a value and how it is used), every part must be stated for the fact to be present. If only some parts are stated, it is missing.
+
+[Question]
+{question}
+
+[Assistant's answer]
+{answer}
+
+[Fact]
+{fact}

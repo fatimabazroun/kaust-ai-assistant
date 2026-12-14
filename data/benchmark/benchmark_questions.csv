@@ -1,0 +1,529 @@
+persona,question_id,question,reference_answer,source_url
+P1_Junior_Staff,P1_Q1,What is Shaheen III and what kind of workloads is it designed for?,"Shaheen III is an HPE Cray EX supercomputer at KAUST, built for large-scale scientific workloads that need many CPUs and/or GPUs, such as computational fluid dynamics, earth sciences, weather and climate, computational chemistry, bioinformatics, and AI. It has two partitions:
+- CPU partition: 4,608 AMD Genoa nodes, each with 192 cores and 384 GB of memory, delivering 35.6 PFlop/s (HPL).
+- GPU partition: 2,800 NVIDIA GH200 Grace Hopper Superchips, delivering 122.8 PFlop/s (HPL).
+
+- Fastest supercomputer in the Middle East when installed
+- Ranked 18th on the Top500 list (November 2025)",https://docs.hpc.kaust.edu.sa/systems/shaheen3/index.html; https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q2,"What is Ibex, and how does it differ from Shaheen III?","Ibex and Shaheen III are two HPC systems at KSL with different architectures and resource allocation policies. Ibex is a heterogeneous cluster with different types of CPU and GPU nodes, while Shaheen III is an HPE Cray EX supercomputer with CPU and GPU partitions. Ibex supports shared compute nodes and job walltimes of up to 14 days, while Shaheen III offers both shared and exclusive-node partitions with different job limits. Ibex requires KAUST credentials, and access for external (non-KAUST) users is rigorously reviewed by the Research Computing Allocations Committee (RCAC). External users generally apply for access to Shaheen III.",https://docs.hpc.kaust.edu.sa/systems/ibex/index.html
+P1_Junior_Staff,P1_Q3,How is the System Architecture section organized — what topics does it cover for each system?,"It is organized by system, with the same core topics for each:
+- Shaheen III: login nodes, compute nodes, interconnect, filesystems
+- Ibex: login nodes, compute nodes, interconnect, filesystems, plus FAQs
+
+It also explains how a supercomputer is built and how to choose the right KSL system for your workload, since the systems differ in resources, use cases, policies, and peak performance.",https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q4,Where do I start if I already have my KSL account credentials?,"Start with the Quickstart guides. They show you how to log in and submit a basic job:
+- Shaheen III quickstart
+- Ibex quickstart
+- Password-less SSH setup
+- Jobscript Generator",https://docs.hpc.kaust.edu.sa/quickstart/index.html
+P1_Junior_Staff,P1_Q5,Does the site explain how to apply for a KSL account if I don't have credentials yet?,"Yes, you can find information on how to apply for a KSL account. If you don't have account credentials yet, follow the instructions in the KSL account application guide: https://hpc.kaust.edu.sa/content/apply-access. Once you have your credentials, you can use them to access KSL systems.",https://docs.hpc.kaust.edu.sa/quickstart/index.html; https://docs.hpc.kaust.edu.sa/index.html; https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q6,How do I log in to Shaheen III?,"Run:
+```
+ssh -X <username>@shaheen.hpc.kaust.edu.sa
+```
+You are placed on one of the login nodes automatically. They all have the same environment, so always use this hostname. On macOS or Linux, run the command in Terminal. On Windows, you will need an application with an `ssh` client installed within it.",https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html
+P1_Junior_Staff,P1_Q7,"How do I log in to Ibex, and is there a separate login node for GPU work?","Yes. Ibex has separate login nodes for CPU and GPU work:
+- CPU: `ssh -X username@ilogin.ibex.kaust.edu.sa`
+- GPU: `ssh -X username@glogin.ibex.kaust.edu.sa`",https://docs.hpc.kaust.edu.sa/quickstart/ibex.html
+P1_Junior_Staff,P1_Q8,What does a minimal Slurm job script look like on Shaheen III?,"Here is a minimal jobscript, `cpu_shaheen3.slurm`, that prints the hostnames of one compute node in `workq`:
+```
+#!/bin/bash
+#SBATCH --time=00:10:00
+#SBATCH --partition=workq
+#SBATCH --nodes=1
+#SBATCH --ntasks=192
+#SBATCH --hint=nomultithread
+
+srun -n ${SLURM_NTASKS} --hint=nomultithread /bin/hostname
+```
+Submit it with `sbatch cpu_shaheen3.slurm`. Submit from `/scratch/$USER`, because `/home` is not mounted on compute nodes.",https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html
+P1_Junior_Staff,P1_Q9,What filesystems exist on Shaheen III and what are their quotas?,"Shaheen III has three filesystems:
+- Home (`/home`): 200 GB hard / 180 GB soft quota. Available only on login nodes and data transfer nodes, not compute nodes. Regular snapshots are taken, but they are not backups.
+- Scratch (`/scratch`): temporary space for running jobs. Not backed up and subject to purging. Per-user quotas by tier: Capacity 10 TB, Bandwidth 1 TB, IOPs 50 GB.
+- Project (`/lustre2/project`): long-term storage, not purged. Quotas are 80 TB per PI and 1 million files per user. Read-only on compute nodes.",https://docs.hpc.kaust.edu.sa/systems/shaheen3/filesystem.html
+P1_Junior_Staff,P1_Q10,"What partitions exist on Shaheen III, and what are their walltime/node limits?","Shaheen III has six partitions. Per-job limits:
+- `workq`: up to 2,048 nodes, 24 h (whole nodes)
+- `shared`: up to 16 nodes, 24 h
+- `debug`: 1 node, 30 min default / 4 h max
+- `dtn`: up to 4 nodes, 1 h default / 24 h max
+- `ppn`: up to 14 nodes, 1 h default / 24 h max
+- `72hours`: up to 16 nodes, 1 h default / 72 h max; you must request access by email with a justification",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P1_Junior_Staff,P1_Q11,What is the maximum job walltime allowed on Ibex?,"The maximum job walltime on Ibex is 14 days. You must specify a walltime for every job, whether interactive or batch. However, users who are not associated with a PI are limited to a maximum job walltime of 2 days.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P1_Junior_Staff,P1_Q12,"What storage quotas does Ibex give me, and where should job input/output go?","Put job input and output in `/ibex/user/$USER`. Your Ibex storage:
+- `/ibex/user/$USER`: 1.5 TB. Much faster than home, so jobs run quicker.
+- `$HOME`: 200 GB hard quota. Backed up, but not meant for job I/O.
+- `/tmp`: for a job's temporary files. Deleted when the job finishes and doesn't count toward your quota.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P1_Junior_Staff,P1_Q13,"What is the module system, and how does it manage different software versions?","On both Shaheen III and Ibex, the module system is a tool for changing your Linux shell environment on the fly, so that multiple environments can be used by one or many users. Each module has a `modulefile` with the environment changes to apply when you switch to it.
+
+You manage software versions with these commands:
+- `module avail`: list the available modules
+- `module load package-name/version`: load a specific version
+- `module swap <module1> <module2>`: switch between versions of a loaded module
+- `module unload package-name`: unload a module and revert to the default environment",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/index.html; https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/basic_commands.html
+P1_Junior_Staff,P1_Q14,Where can I find a catalogue of software already installed on Shaheen III and Ibex?,"Use the Applications Catalogue. It lists installed software by scientific domain, with separate catalogues for Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/apps_catalogue/index.html
+P1_Junior_Staff,P1_Q15,Can I manage my own Python packages (pip/conda) instead of using system-installed ones?,"Yes, on both Shaheen III and Ibex. You can install and manage your own Python packages, or even your own Python, in your userspace without affecting other users. Two package managers are supported:
+- `pip`
+- `conda`, with separate setup guides for Shaheen III and Ibex",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/python_package_management/index.html
+P1_Junior_Staff,P1_Q16,"Are containers (e.g., Singularity, Podman) supported on KSL systems?","Yes, KSL supports containerized applications. Singularity is available on both Ibex and Shaheen III, allowing users to create, manage, and run containers. Podman can also be used on Ibex, but users must first allocate compute resources through Slurm because Podman is not available on the login nodes.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/containers/index.html
+P1_Junior_Staff,P1_Q17,"What is Slurm, and what does the job scheduling documentation cover?","Slurm is the resource manager and job scheduler used on both Shaheen III and Ibex. You use it to request resources as a job, define how your workload runs, monitor your jobs, and track resource usage. The job scheduling documentation covers:
+- common commands
+- jobscript basics
+- example jobscripts for Shaheen III and Ibex
+- complex workflows (job arrays, job dependencies)
+- interactive jobs (Jupyter, RStudio, VS Code)",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/index.html; https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html
+P1_Junior_Staff,P1_Q18,"What tools are available for transferring data to/from KSL systems, and which should I use for large files?","For large files, `rsync` is recommended because it supports partial transfers and can resume failed transfers. KSL also provides several other data transfer utilities:
+- `scp` and `sftp`: Suitable for individual files and small directories under 10 GB.
+- `rsync`: Suitable for files of any size, especially large transfers and interrupted transfers.
+- `lftp`: Supports transfers of any size and parallel transfers over high-latency networks. It must be run from login nodes.
+- `dcp`: An MPI-based parallel copy utility installed on Shaheen III, useful for transferring large amounts of data between filesystems.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P1_Junior_Staff,P1_Q19,"What support channels are available if I run into a problem, and what are KSL's working hours?","Email is the easiest and most efficient way to get help:
+- Shaheen III helpdesk: [help@hpc.kaust.edu.sa](mailto:help@hpc.kaust.edu.sa)
+- Ibex cluster helpdesk: [ibex@hpc.kaust.edu.sa](mailto:ibex@hpc.kaust.edu.sa)
+- Shaheen III [contact form](https://hpc.kaust.edu.sa/contact-us)
+
+Ibex also has a [Slack channel](https://app.slack.com/client/T5CEBNQBA/C5CEBNS0Y). Use Slack for general Ibex questions you can state in a line or two, and email for complex issues. Slack is for Ibex only; Shaheen III support requests must be sent by email to the [helpdesk](mailto:help@hpc.kaust.edu.sa).
+
+When you contact support, include:
+- the KSL system (e.g. Shaheen III, Ibex)
+- the Slurm queue or filesystem
+- details of the issue
+- your software environment (e.g. programming environment, compiler, login node)
+- your jobscript, if possible
+- steps to reproduce the issue
+
+For VPN, KAUST credentials, Datawaha, or other IT issues, contact the KAUST IT Service Desk:
+- Phone (in KAUST): 900, option 1
+- Phone (outside KAUST): +966 2 808 0900, option 1
+- Email: [ithelpdesk@kaust.edu.sa](mailto:ithelpdesk@kaust.edu.sa)
+
+KSL support hours are 8am to 5pm, Sunday through Thursday, excluding public holidays.",https://docs.hpc.kaust.edu.sa/contact_us.html
+P1_Junior_Staff,P1_Q20,Is there onboarding or training material for new Ibex users?,"Yes. For new Ibex users there is:
+- Ibex 101 Essentials: Onboarding & Real-Time Training
+- Ibex 101 Hands-on Lab
+- Ibex User Resources
+- Ibex user trainings and workshops",https://docs.hpc.kaust.edu.sa/training/index.html
+P1_Junior_Staff,P1_Q21,"Do I need to be on the KAUST network to connect to Ibex, or can I connect from off campus?","You need to be on the KAUST network (iCampus or Uni-Fi) to reach Ibex. If you're off campus, connect through VPN first.",https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P1_Junior_Staff,P1_Q22,"Do I need to be associated with a PI to use Ibex, and how do I nominate one?",Yes — every Ibex user must be associated with a Principal Investigator (PI). Users without a PI are subject to strict limits on the compute resources they can request. You nominate your PI through the PI nomination page at my.ibex.kaust.edu.sa.,https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P1_Junior_Staff,P1_Q23,Is there a login node for working in an IDE like VS Code?,"Yes. On Ibex, you can connect to the dedicated VS Code login node using `ssh -XY $USER@vscode.ibex.kaust.edu.sa` to work with VS Code remotely. Both Ibex and Shaheen III also support `code-server`, a browser-based alternative to VS Code that runs on compute nodes through Slurm and can be accessed through an SSH tunnel.",https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/interactive_jobs/vscode.html
+P1_Junior_Staff,P1_Q24,"What is the Jobscript Generator, and what is it for?","It's a utility KSL built to help you create a Slurm jobscript — you fill in a template and copy the result into a file on a Shaheen III or Ibex login node, instead of writing the script from scratch.",https://docs.hpc.kaust.edu.sa/quickstart/ibex.html
+P1_Junior_Staff,P1_Q25,"How often does KSL schedule maintenance, and how will I find out about it?","KSL avoids disruptive maintenance when possible and aims to use a slot no more than twice a month, giving at least 7 days' notice when it can. Upcoming maintenance and system events are posted in the message of the day shown at login and sent by email to all users; for Ibex, they're also posted on the general Slack channel.",https://docs.hpc.kaust.edu.sa/contact_us.html
+P1_Junior_Staff,P1_Q26,"Is R available on KSL systems, and can I install my own R packages?","Yes, R is available on Shaheen III through Cray's R installation. You can load it using `module load cray-R` for interactive sessions or batch jobs. You can also install your own R packages by setting `R_LIBS_USER` to a directory in your user space, such as `${MY_SW}/rlibs`, before running `install.packages()`. This is necessary because you do not have permission to install packages in R's root installation directory.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/r_package_management/index.html
+P1_Junior_Staff,P1_Q27,What does the Data Management section of the documentation cover?,"Tools and practices for managing data on KSL systems: discovering and understanding the Ibex filesystems, mounting KSL storage as a network drive, compressing data, and the available data-transfer utilities.",https://docs.hpc.kaust.edu.sa/data_management/index.html
+P1_Junior_Staff,P1_Q28,"What's the Reference Data Access service, and how do I request a dataset?","On Ibex: a service for accessing shared reference datasets (e.g. NCBI/BLAST); access needs prior authorization per dataset. Log in to my.Ibex, go to the Reference tab, search for the dataset, and click Request Access — requests are auto-approved, though activation isn't instant. Access lasts 6 months and must be renewed.",https://docs.hpc.kaust.edu.sa/services/reference_data_access.html
+P1_Junior_Staff,P1_Q29,What does the Software Ecosystem section of the documentation cover?,"The entry point for KSL's software environment: the programming environment (compilers, modules), job scheduling, profiling and debugging tools, science-domain platforms, and visualization — plus how to run, pre/post-process, debug, and profile workloads.",https://docs.hpc.kaust.edu.sa/soft_env/index.html
+P1_Junior_Staff,P1_Q30,Why shouldn't I install Conda or run jobs directly from my Ibex home directory?,"`/home` is a lightweight filesystem meant only for essential files like shell configs and setup scripts — limited performance, not built for compute workloads or large installs. Installing Conda, environments, or cache files there can exceed your quota and hurt filesystem performance for everyone. Use `/ibex/user/$USER` instead — a high-performance parallel filesystem built for this.",https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P1_Junior_Staff,P1_Q31,How do I check which modules are currently loaded in my shell?,Run `module list`. This works the same way on both Shaheen III and Ibex.,https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P1_Junior_Staff,P1_Q32,"Besides Ibex 101 onboarding, what other training does KSL run?","Shaheen user training, a general Ibex user training track, Ibex user resources, KSL tech talks on AI/ML, and AI/ML-specific trainings.",https://docs.hpc.kaust.edu.sa/training/index.html
+P1_Junior_Staff,P1_Q33,What do I need on my own laptop to connect to KSL systems?,"An SSH client. macOS and Linux already have one in Terminal; on macOS you'll also need XQuartz (X11) for GUI apps over SSH. On Windows, install one separately — PuTTY, MobaXTerm, or Git Bash. This applies whether you're connecting to Shaheen III or Ibex.",https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P1_Junior_Staff,P1_Q34,What factors should I consider when choosing between Shaheen III and Ibex?,"Four: organizational association (some KSL systems are open to external, non-KAUST users and others aren't), computational requirements (large-scale, highly parallel workloads needing many CPUs/GPUs fit Shaheen III's scale better), licensing requirements (check your eligibility with KSL support if your application needs a license), and wall-time requirements (each system has its own hard limits, covered in its policy section).",https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q35,"If I pip-install a package, where does it go, and is there a gotcha on Shaheen III?","By default pip tries to install into the Python module's own root directory, which you don't own, so point it elsewhere. On Shaheen III, install into `$MY_SW` (points to `/scratch/$USER/iops/sw`) — avoid pip's `-u`/user flag there, since it installs into home, which isn't mounted on Shaheen III compute nodes, so your job won't find the packages. On Ibex, install into `/ibex/user/$USER/software`.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/python_package_management/pip.html
+P1_Junior_Staff,P1_Q36,"What is a login node, and why shouldn't I run computations there?","A login node is for interactive tasks — listing/editing files, submitting jobs, compiling code — not for running your workload. Login nodes are shared among many users, so compute- or memory-intensive processes there slow things down for everyone; administrators may warn or suspend repeat offenders. Run your actual computation on compute nodes, requested through the job scheduler. This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q37,Are KSL computing resources free to use for my research?,"Yes — resources on KSL systems are free of charge for research purposes, unless stated otherwise. Contact KSL support if you're unsure whether that applies to your case. This applies across KSL systems (Shaheen III and Ibex).",https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q38,"What is a parallel filesystem, and why do KSL systems use one?","A parallel filesystem distributes data across many storage targets instead of a single mount point, so multiple users/processes get similar I/O speed at the same time, scaling to petabytes. It also supports parallel I/O standards (MPI-IO, HDF5, NetCDF, ADIOS) for higher bandwidth and lower latency than a serial filesystem. KSL's parallel filesystems are reachable from both login and compute nodes; some offer longer retention and backups, others are shorter-lived scratch space — check each system's policy section.",https://docs.hpc.kaust.edu.sa/systems/index.html
+P1_Junior_Staff,P1_Q39,Is there a one-page quick reference I can download for Shaheen III?,Yes — the Shaheen III Quickstart page links to a downloadable Shaheen III CPU flyer.,https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html
+P1_Junior_Staff,P1_Q40,"What visualization software does KSL support, and how do I check versions?","ParaView and VisIt, on both Shaheen III and Ibex. Check installed versions with `module avail visit` or `module avail paraview` on the login node.",https://docs.hpc.kaust.edu.sa/soft_env/visualization/index.html
+P2_GPU_User,P2_Q1,How do I request a GPU in my sbatch script?,"On Ibex, add `#SBATCH --gpus=1` (or however many you need) to your jobscript:
+```
+#!/bin/bash
+#SBATCH --time=00:10:00
+#SBATCH --gpus=1
+module load cuda/11.2.2
+./my_cuda_app
+```
+On Shaheen III there isn't a single answer — you're choosing from several partitions depending on what kind of job you're running (`workq`, `shared`, `debug`, `dtn`, `ppn`, `72hours`). For a GPU job specifically, you want `ppn`, since that's the partition with GPUs (for pre/post-processing and visualization work). Request one with `--partition=ppn` and `--gres=gpu:1`:
+```
+#!/bin/bash
+#SBATCH --partition=ppn
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=128
+#SBATCH --gres=gpu:1
+#SBATCH --hint=nomultithread
+#SBATCH --account=k#####
+#SBATCH --time=01:00:00
+
+srun -n 1 ./a.out
+```",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/shaheen_pre_post_jobs.html; https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P2_GPU_User,P2_Q2,What partition do I need to specify for a GPU job?,"On Ibex, GPU jobs use the default `batch` partition, so you don't need to specify a partition in your Slurm job script. You can explicitly specify it and request one GPU using:
+
+```bash
+#SBATCH --partition=batch
+#SBATCH --gpus=1
+```
+
+On Shaheen III, the `ppn` partition provides access to GPUs with graphics support for post-processing and visualization. You can request one using:
+
+```bash
+#SBATCH --partition=ppn
+#SBATCH --gres=gpu:1
+```
+
+The available instructions do not specify a Slurm partition for general-purpose GPU computing workloads on Shaheen III.",https://docs.hpc.kaust.edu.sa/policy/ibex.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/shaheen_pre_post_jobs.html
+P2_GPU_User,P2_Q3,"Do I need --gres=gpu:1 like other clusters, or something else?","On Ibex, the documentation uses both `--gpus=N` and `--gres=gpu:N` (e.g. `--gres=gpu:1`, or `--gres=gpu:p100:2` for a specific GPU type). On Shaheen III, `--gres=gpu:1` requests one of the graphics-capable GPUs on the `ppn` partition.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/shaheen_pre_post_jobs.html
+P2_GPU_User,P2_Q4,"How do I request a specific GPU type, like a V100?","On Ibex, you can request a specific GPU model by adding a Slurm constraint to your job script. For example, to request one V100 GPU, use `#SBATCH --gpus=1` and `#SBATCH --constraint=v100`. Other GPU constraints include `p6000`, `p100`, `gtx1080ti`, `rtx2080ti`, and `a100`. Without a GPU constraint, Slurm assigns the oldest available GPU that satisfies the request.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html
+P2_GPU_User,P2_Q5,What GPU types/models are available on Ibex?,"They're all NVIDIA, and every node has a single GPU generation throughout (no mixing on one node). Here's the lineup:
+- P6000 (Pascal) — 24 GB
+- P100 (Pascal) — 16 GB
+- GTX-1080Ti (Pascal) — 11 GB
+- RTX-2080Ti (Turing) — 11 GB
+- V100 (Volta) — 32 GB
+- A100 (Ampere) — 80 GB",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P2_GPU_User,P2_Q6,"How do I make sure multiple GPUs I request end up on the same node, rather than spread across several?","Use `--gpus-per-node=N` alongside `--gpus=N`. The `--gpus` directive specifies the total number of GPUs requested for the job, while `--gpus-per-node` specifies the number of GPUs required per node.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html
+P2_GPU_User,P2_Q7,Do I need to load a CUDA module before running my job?,"On Ibex, if you're compiling or running CUDA code directly, you can load a CUDA module in your job script using `module load cuda/11.2.2`. Depending on your software environment, you may already have the CUDA components required by your application.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html
+P2_GPU_User,P2_Q8,How do I run a job on multiple GPUs on one node?,"On Ibex, set `--gpus` and `--gpus-per-node` to the same number, and you're good. Here's 4 GPUs on one node:
+```
+#!/bin/bash
+#SBATCH --time=00:10:00
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=64G
+#SBATCH --gpus=4
+#SBATCH --gpus-per-node=4
+#SBATCH --constraint=v100&gpu_ai
+source /ibex/user/$USER/miniconda3/bin/activate my_cuda_env
+srun -c 4 python train.py
+```",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html
+P2_GPU_User,P2_Q9,How do I scale a GPU job across multiple nodes?,"On Ibex, set the number of tasks per node, the CPUs per task, the total GPUs, and the GPUs per node, then launch with `srun`. For example, 2 nodes with 4 V100 GPUs each (8 CPUs per GPU):
+```
+#!/bin/bash
+#SBATCH --time=00:10:00
+#SBATCH --ntasks=2
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=32
+#SBATCH --mem=64G
+#SBATCH --gpus=8
+#SBATCH --gpus-per-node=4
+#SBATCH --constraint=v100
+source /ibex/user/$USER/miniconda3/bin/activate my_cuda_env
+srun -n 2 -N 2 -c 32 python train.py
+```",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_gpu_jobs.html
+P2_GPU_User,P2_Q10,Why is my GPU job stuck pending?,"A GPU job may remain pending while waiting for resources or because another job has higher scheduling priority. To investigate, run `squeue -u $USER` and check the `REASON` column for your job. You can also run `scontrol show job <jobid>` to view detailed information, including its `JobState` and `Reason`. On Ibex, check whether the GPU resources requested by your job are available.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P2_GPU_User,P2_Q11,Is there a limit on the total number of GPUs I can use at once?,"Yes, on Ibex — 24 GPUs total across everything you've got running, whether that's one big job or two dozen small ones.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P2_GPU_User,P2_Q12,I don't have a PI/allocation yet — how many GPUs can I use?,"On Ibex, if you're not associated with a Principal Investigator (PI), you can request a maximum of 1 GPU, limited to `gtx1080ti` or `rtx2080ti`. You are also limited to 20 CPUs, 256 GB of memory, and a maximum job walltime of 2 days. Once you're associated with a PI, you can use Ibex under its normal resource allocation limits.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P2_GPU_User,P2_Q13,Why does my priority seem to drop the more jobs I run?,"Ibex uses fair-share scheduling — the more you run, the lower your priority drifts, which is by design: it's meant to keep one heavy user from crowding out everyone else.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P2_GPU_User,P2_Q14,How do I load PyTorch on Ibex?,"`module load machine_learning` — it bundles PyTorch (2.1.2 as of the latest listed version) alongside TensorFlow, RAPIDS, WandB, and more. One catch: this module is documented as only available on the `glogin` (GPU) login nodes — it's described as part of the GPU software stack, so it won't be there if you're on `ilogin`. If you need a different PyTorch version, or packages it doesn't include, set up your own conda environment instead.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/ml_module_ibex.html; https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/ml_module.html
+P2_GPU_User,P2_Q15,Is there an example script for training a PyTorch model on multiple GPUs (DDP)?,"On Ibex, yes — here's the single-node version, training across 2 V100s with 16 CPUs feeding data in:
+```
+#!/bin/bash
+
+#SBATCH --gpus=2
+#SBATCH --gpus-per-node=2
+#SBATCH --constraint=v100
+#SBATCH --ntasks=1
+#SBATCH --tasks-per-node=1
+#SBATCH --cpus-per-task=16
+#SBATCH --time=00:10:00
+
+scontrol show job $SLURM_JOBID
+
+source /ibex/user/$USER/miniconda3/bin/activate dist-pytorch
+export NCCL_DEBUG=INFO
+export PYTHONFAULTHANDLER=1
+export DATA_DIR=/ibex/ai/reference/CV/tinyimagenet
+
+nodes=$(scontrol show hostnames ""$SLURM_JOB_NODELIST"")
+nodes_array=($nodes)
+head_node=""${nodes_array[0]}""
+master_ip=$(srun -n 1 -N 1 --gpus=1 -w ${head_node} /bin/hostname -I | cut -d "" "" -f 2)
+master_port=$(python -c 'import socket; s=socket.socket(); s.bind(("""", 0)); print(s.getsockname()[1]); s.close()')
+
+export OMP_NUM_THREADS=1
+for (( i=0; i< ${SLURM_NNODES}; i++ ))
+do
+    srun -n 1 -N 1 -c ${SLURM_CPUS_PER_TASK} -w ${nodes_array[i]} --gpus=${SLURM_GPUS_PER_NODE}  \
+    python -m torch.distributed.launch --use_env \
+    --nproc_per_node=${SLURM_GPUS_PER_NODE} --nnodes=${SLURM_NNODES} --node_rank=${i} \
+    --master_addr=${master_ip} --master_port=${master_port} \
+    ddp.py --epochs=10 --lr=0.001 --num-workers=${SLURM_CPUS_PER_TASK} --batch-size=64 &
+done
+wait
+```
+The multi-node version is the same script, just with different resource numbers — `--gpus=4`, `--gpus-per-node=2`, `--ntasks=2` for 4 GPUs split across 2 nodes.
+
+Shaheen III doesn't have a published DDP example yet — the docs have a placeholder section for it that hasn't been filled in.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/torch_ddp.html
+P2_GPU_User,P2_Q16,How do I run a GPU-enabled Jupyter notebook interactively?,"On Ibex, you can run a GPU-enabled Jupyter notebook by submitting a Slurm job that requests GPU resources.
+
+For example, include these directives in your job script:
+
+```bash
+#SBATCH --time=00:30:00
+#SBATCH --nodes=1
+#SBATCH --gpus-per-node=v100:1
+#SBATCH --cpus-per-gpu=6
+#SBATCH --mem=32G
+#SBATCH --partition=batch
+```
+
+Load the `machine_learning` module or activate your own Conda environment, then launch Jupyter on the allocated compute node. Once the job starts, copy the SSH tunneling command from the job's `.err` file and run it on your local machine to connect through `glogin.ibex.kaust.edu.sa`. Finally, open the Jupyter URL in your browser.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/interactive_jobs/jupyter.html
+P2_GPU_User,P2_Q17,How can I monitor GPU usage while my job is running?,"On Ibex, NVDashboard is the tool for this — it gives you a live Bokeh dashboard of `nvidia-smi` metrics. Install it with `pip install jupyterlab-nvdashboard` in your conda environment, launch it on a free port from within your jobscript, then tunnel in with `ssh -L` (the tunnel command is printed in the job's output file) and open `http://localhost:<port-number>` locally. One limitation: it only shows you a single node, so it won't help if your job spans multiple nodes.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/tools/nvdashboard.html
+P2_GPU_User,P2_Q18,What GPU libraries are available for building CUDA code (cuBLAS/cuFFT)?,"Ibex has `cuBLAS` (GPU-accelerated BLAS) and `cuFFT` (GPU-accelerated FFT) for the CUDA math side, plus CUDA, OpenACC, OpenMP, and MPI for general parallel programming. All of it loads the usual way — `module load cuda`, for instance.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/libraries.html
+P2_GPU_User,P2_Q19,How do I compile my own CUDA code?,"On Ibex, load the `cuda` module, then compile with `nvcc`. It's best done on a GPU node rather than a login node — grab one interactively if you can:
+```
+srun --gpus=1 --time=0:10:0 --pty bash
+module load cuda
+module load gcc
+nvcc -c device_code.cu -I${CUDATOOLKIT_HOME}/include
+gcc -o my_gpu_app device_code.o -L${CUDATOOLKIT_HOME}/lib -lcudart -lcublas
+```
+If you're stuck compiling on a login node and want the binary to work across multiple GPU generations, add `-gencode` flags for compute capabilities 80, 75, 70, and 61.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/libraries.html
+P2_GPU_User,P2_Q20,Can I run VS Code remotely on Ibex if my code needs a GPU?,"Yes. On Ibex, you can use `code-server`, a browser-based alternative to VS Code, to develop and run code on a GPU compute node. First, connect to the dedicated VS Code login node using `ssh -XY $USER@vscode.ibex.kaust.edu.sa`. Then request an interactive GPU allocation using `srun --gpus=1 --time=01:00:00 --pty bash`. Once the GPU node is allocated, activate your `code-server` environment, start the server, and establish an SSH tunnel to access it from your local browser. You can also use the VS Code Remote SSH extension to connect to the dedicated VS Code login node for file access.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/interactive_jobs/vscode.html; https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P2_GPU_User,P2_Q21,Does it matter which GPU nodes I pick for multi-GPU training — are GPUs connected the same way on every node?,"Yes. On Ibex, GPU-to-GPU connections differ between node types. P6000, P100, GTX-1080Ti, RTX-2080Ti, and 2-GPU V100 nodes use PCIe, while 4-GPU and 8-GPU V100 nodes use NVLink 2.0, and A100 nodes use NVLink 3.0. You can use Slurm constraints to select the appropriate GPU node configuration, such as `v100,gpu_ai` for 8-GPU V100 nodes or `a100,4gpus` for 4-GPU A100 nodes.",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P2_GPU_User,P2_Q22,"What's GPU Direct RDMA, and is it supported on Ibex's GPU nodes?",GPU Direct RDMA lets GPUs on different nodes communicate directly over the network without going through the CPU. All of Ibex's GPU node types support it over the HDR InfiniBand network.,https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P2_GPU_User,P2_Q23,What network bandwidth do the GPU nodes get?,"On Ibex, GPU nodes are connected through HDR InfiniBand, with network speeds of either 100 Gbps (12.5 GB/s) or 200 Gbps (25 GB/s), depending on the node. A100 GPU nodes are among those capable of 200 Gbps. Some nodes also have more network interface cards (NICs), allowing higher aggregate bandwidth for operations such as GPUDirect RDMA when using multiple GPUs on a node.",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P2_GPU_User,P2_Q24,What CUDA compute capability do the different GPU types support?,On Ibex: P6000 and P100: 6.0. GTX-1080Ti: 6.1. RTX-2080Ti: 7.5. V100: 7.0. A100: 8.0.,https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P2_GPU_User,P2_Q25,Is DeepSpeed supported for distributed training on Ibex?,"Yes — DeepSpeed integrates with SLURM on Ibex. Use it either through a managed software module, or in your own conda environment with Python, PyTorch (with CUDA), and MPI installed, then `pip install deepspeed`.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/deepspeed.html
+P2_GPU_User,P2_Q26,"Is Horovod supported for distributed training, and does it work the same way on Shaheen III and Ibex?","Yes on both, but differently. Horovod is installed as managed modules with PyTorch/TensorFlow integration on both systems — on Shaheen III it runs on the CPU partition, while on Ibex it runs on GPU nodes; the docs give separate example jobscripts for each.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/horovod.html
+P2_GPU_User,P2_Q27,Is there guidance for using PyTorch FSDP to fine-tune a model too large for one GPU?,"Yes, on Ibex — a guide on Fully Sharded Data Parallel (FSDP), which shards a model's parameters, gradients, and optimizer states across GPUs instead of replicating the full model on each one.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/fsdp_guide.html
+P2_GPU_User,P2_Q28,"Is Ray Tune available for hyperparameter optimization, and on which systems?","Yes, on both Shaheen III and Ibex. Ray Tune integrates with PyTorch, TensorFlow, Keras, and XGBoost, and the docs include separate demos for each system.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/ray_tune.html
+P2_GPU_User,P2_Q29,Is there guidance for running JAX training across multiple GPUs on Ibex?,"Yes, on Ibex — JAX is made available as a Singularity container through the module system, for consistency and compatibility with the cluster environment, and supports scaling via `pmap` and `jax.distributed` from a single GPU up to multiple nodes.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/jax_multinode.html
+P2_GPU_User,P2_Q30,Is Hugging Face Accelerate supported for multi-GPU training on Ibex?,"Yes — Accelerate is documented on Ibex, giving you an API to run the same training script across multi-GPU, single-node or multi-node setups while still writing your own training loop.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/dist_mldl/accelerate_lib.html
+P2_GPU_User,P2_Q31,"Is Dask available for scaling data-processing workflows, and how do I access it?","On Ibex, yes — either load the system-installed Dask via the module system, or set up your own Python environment and manage it yourself without KSL staff involvement.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/big_data_proc/dask/ibex.html
+P2_GPU_User,P2_Q32,What do I need to do to use a newer CUDA toolkit than what the system driver supports?,"On Ibex, you can use the CUDA Forward Compatibility package (`cuda-compat`) to run applications requiring newer CUDA libraries without upgrading the system driver.
+
+1. **Install Miniforge** and allocate a GPU compute node through Slurm.
+2. **Create and activate a Conda environment** for your application.
+3. **Install the compatibility package** using `conda install conda-forge::cuda-compat==13.0.0 python pip`.
+4. **Set the library path** using `export LD_LIBRARY_PATH=$CONDA_PREFIX/cuda-compat/:$LD_LIBRARY_PATH`.
+5. **Run your application** within the configured environment.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/prg_env/cuda13_forward_compatibility.html
+P2_GPU_User,P2_Q33,Is RAPIDS available for GPU-accelerated data science?,"Yes, on Ibex — RAPIDS is one of the libraries bundled in the `machine_learning` module, alongside PyTorch, TensorFlow, and WandB.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/ml_module_ibex.html
+P2_GPU_User,P2_Q34,"Besides PyTorch and TensorFlow, what other packages come with Ibex's machine_learning module?","Dask, Jax, Jupyter, Keras, Pandas, RAPIDS, and Scikit-Learn.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/ml_module.html
+P2_GPU_User,P2_Q35,Is there an alternative to the machine_learning module for production-scale deep learning work?,"Yes, on Ibex — for production use cases, there's a `dl` meta-module based on the Intel Python distribution, with deep learning libraries compiled to target Ibex's hardware. If it's still missing a package or version you need, install your own Miniconda and manage your own stack.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/datascience.html
+P2_GPU_User,P2_Q36,How do I install Miniconda for managing my own ML software stack?,"On Ibex, you can install Miniconda in your user directory using the KSL installation scripts available at https://github.com/kaust-rccl/ibex-miniconda-install. After installation, you can configure Conda channels such as `conda-forge`, `bioconda`, `pytorch`, and `nvidia`, and create isolated environments for your projects. When creating Conda environments, allocate a compute node or GPU node through Slurm rather than using a login node.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/python_package_management/conda/ibex.html; https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/datascience.html
+P2_GPU_User,P2_Q37,Can I run my CUDA application inside a Singularity container?,"Yes, on Ibex — add the `--nv` flag to `singularity exec` to expose the node's NVIDIA GPU to the container, e.g. `mpirun -np 1 singularity exec --nv $IMAGE python train.py`.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/containers/runtime_examples.html
+P2_GPU_User,P2_Q38,Is there guidance for profiling a single-GPU PyTorch training run to find bottlenecks?,"Yes — a guide profiling a single-GPU PyTorch training workload on a V100 using NVIDIA Nsight Systems, with NVTX ranges marking different code sections; the same approach applies to other NVIDIA GPUs.",https://docs.hpc.kaust.edu.sa/soft_env/science_platforms/data_science/profiling/profile_pytorch_single_gpu_nsight.html
+P2_GPU_User,P2_Q39,Does the documentation cover profiling GPU/CUDA code written in Fortran?,Yes — a walkthrough of profiling a CUDA kernel written in Fortran using Nsight Systems.,https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/profiling/nsight-systems/nsight-fortran.html
+P2_GPU_User,P2_Q40,"What is NVTX, and is there guidance on using it to annotate my GPU code for profiling?","NVTX is a profiling API for annotating your code with named events/regions so Nsight Systems can display them, making it easier to pinpoint which parts of your code are causing performance problems. The docs walk through this for a deep learning workload, with example scripts on GitHub.",https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/profiling/nsight-systems/nsight-nvtx.html
+P3_Data_Management,P3_Q1,I need to bring in a dataset that's hundreds of GB — what tool should I use?,"For anything over 10 GB, `rsync` is the safer bet — it handles large transfers well and can resume if the connection drops (`--partial`). `lftp` is another option; it has built-in parallel transfers, but it only runs from a login node, since compute nodes don't have an FTP server.
+
+This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q2,"Is scp fine for a huge transfer, or will it choke?","scp performs very well, up to the line speed of your network. That said, it's mainly recommended for single files or small directories, transfers under 10 GB — for hundreds of GB, rsync is the recommended tool instead.
+
+This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q3,What's the advantage of rsync over scp for a big transfer that might get interrupted?,"If the transfer gets cut off partway, `rsync` picks up where it left off — it checks what's already been copied and only transfers what's missing, instead of starting from scratch like `scp` would. Useful flags: `-a` (archive mode, preserves permissions/timestamps), `--progress`, and `--partial` (keep partially-transferred files so a resume actually has something to resume from).
+
+This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q4,What is lftp and when should I use it?,"`lftp` is a file transfer client with built-in parallel transfers, which helps a lot on high-latency connections. It works for any transfer size, but there's one catch: it has to be run from a login node, since compute nodes don't have an FTP server installed.
+
+This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q5,I need to move a large amount of data between /scratch and /project before a purge — is there a faster way than cp?,"Yes. On Shaheen III, you can use `dcp` (Distributed Copy), an MPI-based parallel copying tool designed to move large amounts of data between filesystems such as `/scratch` and `/project`. You can run it through a Slurm job and use multiple MPI processes to improve transfer performance compared with serial `cp`.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q6,Can I mount KSL storage directly as a network drive instead of transferring files?,"Yes, on Ibex — you can mount it as an SMB/CIFS network share at `samba.ibex.kaust.edu.sa`, authenticating with your KAUST portal username and password.
+- **Windows**: open File Explorer and enter `\\samba.ibex.kaust.edu.sa` in the address bar.
+- **macOS**: open Finder and use ""Connect to Server"" with `smb://samba.ibex.kaust.edu.sa`.
+- **Linux**: most file browsers (e.g. Nautilus) accept the same address in their location bar: `smb://samba.ibex.kaust.edu.sa`.
+
+Once authenticated, you'll see your `$HOME` directory plus any other shares you have access to.",https://docs.hpc.kaust.edu.sa/data_management/mountpoint_management.html
+P3_Data_Management,P3_Q7,How do I see what shares/filesystems are available to mount?,"On Ibex, run `smbclient -L samba.ibex.kaust.edu.sa` — it'll list every share you can mount, along with its type.",https://docs.hpc.kaust.edu.sa/data_management/mountpoint_management.html
+P3_Data_Management,P3_Q8,Should I compress my results before sending them to a collaborator?,"Compression can reduce the size of your results before transferring them, but whether it is useful depends on the file type, size, and destination.
+
+**File types:**
+- **Text files:** Usually benefit from compression.
+- **Media files:** Usually already compressed, except formats such as RAW.
+- **ISO images, executables, and already-compressed files:** Generally not recommended for compression.
+
+**Recommended size thresholds:**
+- **Email attachments:** Even for files of a few MB.
+- **Within Campus:** Over 500 MB.
+- **Outside Campus:** Over 100 MB.
+- **Long-term archiving:** Over 1 GB.
+
+**Additional recommendations:**
+- For files smaller than 1 MB, group multiple files into tarballs.
+- Avoid creating excessively large tarballs.
+- Run compression through a Slurm job on a compute node rather than on a login node.",https://docs.hpc.kaust.edu.sa/data_management/compressing_data.html
+P3_Data_Management,P3_Q9,Can I just run gzip/tar on the login node while I'm transferring data?,"No. Compression uses significant CPU resources and should not be performed on login nodes because it can affect other users. Instead, submit a Slurm batch job to run compression on a compute node. On Ibex, for example, you can use the `batch` partition and specify `#SBATCH --mem=50G`.",https://docs.hpc.kaust.edu.sa/data_management/compressing_data.html
+P3_Data_Management,P3_Q10,What compression tools are available for a large number of files?,"Four parallel compression tools are available on compute nodes:
+
+- `pigz`: Produces gzip-compatible files and is recommended for general use because the files can be decompressed across operating systems.
+- `pbzip2`: Parallel bzip2-compatible compression.
+- `lbzip2`: Another parallel bzip2-compatible compression tool.
+- `zstd`: A newer parallel compression tool.
+
+Traditional tools such as `gzip` and `lrzip` are also available, but parallel compression tools are recommended for better performance. Run compression through a Slurm job on a compute node rather than a login node.",https://docs.hpc.kaust.edu.sa/data_management/compressing_data.html
+P3_Data_Management,P3_Q11,"What's my quota on /ibex/user, and how do I check my usage?","1.5 TB per user, on the WekaIO filesystem, and it doesn't expand — if you hit the limit, there's no extension, you'll need to clear space yourself. Check your usage with `df -h /ibex/user/$USER`.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P3_Data_Management,P3_Q12,"How much project storage can I get on Ibex, and who approves it?","Up to 80 TB through the standard process. You need to add your PI to the request; your PI then has to approve it before the allocation can be made. If you need more than that, there's a separate form that goes in front of the RCAC committee; once RCAC approves it, you then email the helpdesk to actually get the allocation set up on the filesystem.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P3_Data_Management,P3_Q13,What happens to files in /ibex/tmp — do they get deleted?,"Yes — anything in `/ibex/tmp/$USER` is purged automatically after 60 days, no exceptions. It's meant as temporary overflow space if you're short on room in your regular user or project storage, not somewhere to leave things long-term.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P3_Data_Management,P3_Q14,Is my Ibex home directory backed up or purged?,"Backed up, not purged. Ibex home directories sit on a NetApp storage system and are served over NFS — they're backed up regularly and there's no automatic deletion policy on them.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P3_Data_Management,P3_Q15,What's the quota and purge policy for scratch on Shaheen III?,"Scratch on Shaheen III is split into three performance tiers, each with its own capacity quota: Capacity (10 TB), Bandwidth (1 TB), and IOPs (50 GB). All of them except the IOPs tier get purged after 60 days, and none of scratch is backed up — if something matters, it needs to be in `/project` instead. There's also an inode (file-count) quota: it's a single global limit of 1 million files, applied across all three tiers combined, not per tier.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q16,"What's the project storage quota on Shaheen III, and does it get purged?","80 TB per PI — that's a flat number regardless of how many separate projects that PI is running — plus a 1 million file limit per user. Unlike scratch, project storage is meant for the long haul: nothing there gets automatically purged.",https://docs.hpc.kaust.edu.sa/systems/shaheen3/filesystem.html
+P3_Data_Management,P3_Q17,How do I check my project storage usage on Shaheen III?,"Use `kpq <project-id>` to check your project's usage against its quota. To see who else is on the project, `groupies <project-id>` lists all the users belonging to it. You can also check directly with `lfs quota -uh <user> /lustre2`, or `kuq` for your combined scratch + project usage in one command.",https://docs.hpc.kaust.edu.sa/systems/shaheen3/filesystem.html
+P3_Data_Management,P3_Q18,Can I write directly to /project from a compute job on Shaheen III?,"No, not directly — `/project` is mounted read-only on Shaheen III compute nodes. The exception is the data transfer nodes (`dtn` partition), which have read-write access. So to move data between `/scratch` and `/project`, you submit a job to the `dtn` partition rather than trying to write to `/project` from a regular compute job.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q19,"What's my home directory quota, and where do I check it?","200 GB hard quota, on both Ibex and Shaheen III. Check it with `quota -s`.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html; https://docs.hpc.kaust.edu.sa/policy/ibex.html; https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q20,I'm getting 'disk quota exceeded' — how do I figure out which filesystem is the problem?,"Start by figuring out which filesystem you're actually on — `cd` into the affected directory and run `pwd` to see the full path, since the path prefix tells you which storage it is. Then check the matching quota:
+- Home (`/home/username/...`): `quota -s`
+- Personal compute space (`/ibex/user/my_username/...`): `df -h /ibex/user/my_username`
+- Project directories (`/ibex/project/...`): `df -h /ibex/project/c1234`
+- Encrypted projects (`/encrypted/...`): `df -h /encrypted/e1234`",https://docs.hpc.kaust.edu.sa/systems/ibex/faqs.html
+P3_Data_Management,P3_Q21,"If I save a file to my home directory on Ibex, will it be there when I log into Shaheen III?","Yes — home directories are shared across all KSL systems, so a file saved in your home directory on Ibex will be there when you log into Shaheen III too.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html; https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q22,Can I use local storage on a compute node for my job instead of the shared filesystem?,"Yes. On Ibex, some compute nodes provide local storage under `/local/`, including `/local/scratch`, for temporary job data. The available capacity varies by node. Local storage is not shared between nodes, and you are responsible for copying data in and out during your job. The temporary data is lost when the job finishes.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html; https://docs.hpc.kaust.edu.sa/data_management/discover_ibex_filesystems.html
+P3_Data_Management,P3_Q23,What happens to data I wrote to local node storage when my job finishes?,"On Ibex, local node storage is temporary. When your job finishes, Slurm cleans up the temporary directory, and the data is lost. Copy any files you need to keep back to shared storage before your job ends.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P3_Data_Management,P3_Q24,"Is there a shared directory for common AI/ML datasets, and how do I get a new one added?","Yes. On Ibex, common datasets are available read-only under `/ibex/ai/reference`. To request a new dataset, email `ibex@hpc.kaust.edu.sa`. The dataset must be public, released under an open-source license, and intended for use by a large number of users or research groups. You must also justify its shared use and provide the relevant data-processing scripts or workflow.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P3_Data_Management,P3_Q25,"What is WekaIO, and why does it matter for my storage performance?","WekaIO is a high-performance parallel filesystem used on Ibex for storage such as `/ibex/user/$USER` and `/ibex/project`. It provides low-latency access, high bandwidth, and high I/O operations per second (IOPS), making it useful for data-intensive workloads such as AI and bioinformatics. Shaheen III uses Lustre for its scratch filesystem.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html; https://docs.hpc.kaust.edu.sa/systems/shaheen3/filesystem.html
+P3_Data_Management,P3_Q26,"What's the difference between the Capacity, Bandwidth, and IOPs tiers of scratch on Shaheen III?","They're separate scratch filesystems on Shaheen III, each tuned for a different need — one for large capacity, one for high bandwidth, and one for high IOPs (many small reads/writes). Pick the tier that matches your workload's I/O pattern rather than defaulting to one.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q27,"Is there an encrypted option for project storage, and does checking its quota work differently?","On Ibex, yes — encrypted project directories live under `/encrypted/` (e.g. `/encrypted/e1234`), separate from the regular non-encrypted project filesystem. Check the quota the same way as a regular project: `df -h /encrypted/e1234`.",https://docs.hpc.kaust.edu.sa/systems/ibex/faqs.html
+P3_Data_Management,P3_Q28,"How many dedicated nodes does Shaheen III have for moving data, separate from login and compute nodes?",4 datamover nodes.,https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q29,Can I share files in my home directory with teammates?,"On Ibex, this is strongly discouraged — home directories are intended for the use of their owner only.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P3_Data_Management,P3_Q30,What's the maximum total memory I can have allocated across all my running jobs at once?,"On Ibex, 16 TB total, across all your running jobs combined.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P3_Data_Management,P3_Q31,"Can data move directly between Ibex and Shaheen III filesystems, or do I need to go through my own machine first?","Yes, directly — Shaheen III's data-transfer nodes (dtn partition) can move data straight between Ibex and Shaheen III filesystems, without routing through your own machine.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/shaheen_pre_post_jobs.html
+P3_Data_Management,P3_Q32,Why does my $HOME directory seem to point somewhere different when I'm running inside a job?,"On Shaheen III, the home filesystem is available on login nodes, but on compute nodes it is redirected to `/scratch/<username>/`. This is why your home directory appears different when running a job.
+
+On Ibex, the `/home` filesystem is mounted on both login and compute nodes through NFS, so the same home directory is accessible from both.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html; https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P3_Data_Management,P3_Q33,What commonly fills up my home directory quota without me realizing it?,"Cache files from tools like conda or Singularity — both systems' docs flag this: home is the default location for these caches, and it's advisable to clear them out periodically rather than let them accumulate.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html; https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html
+P3_Data_Management,P3_Q34,"Who can get project storage on Shaheen III, and what determines how much I'm allocated?",Project storage is allocated to PIs with an approved Shaheen III project; the amount depends on what's requested and approved as part of that project's allocation.,https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P3_Data_Management,P3_Q35,Is there a size limit I should stick to when creating a tarball of my data?,"Don't create tarballs bigger than a couple hundred GB — above that, consider splitting into multiple archives instead. For folders with many small files, tarballs of up to about 5,000 files work well.",https://docs.hpc.kaust.edu.sa/data_management/compressing_data.html
+P3_Data_Management,P3_Q36,"Should I use tar's built-in compression flags (-j/-z), or compress separately?","Compress separately with a parallel tool (like `pigz` or `zstd`) rather than using tar's built-in `-j`/`-z` flags — the built-in options aren't parallelized, so they're much slower on multi-core nodes.",https://docs.hpc.kaust.edu.sa/data_management/compressing_data.html
+P3_Data_Management,P3_Q37,What filesystems can I access read-write from a Shaheen III data-transfer node?,"All of them — scratch, project, and home filesystems are all mounted read-write on Shaheen III's data-transfer nodes.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/shaheen_pre_post_jobs.html
+P3_Data_Management,P3_Q38,"What's sftp for, and how is it different from scp?","Both `sftp` and `scp` can be used to transfer files to and from Ibex and Shaheen III. They are suitable for individual files and small directories, generally under 10 GB.
+
+The main difference is how they are used:
+- **`scp`:** Copies files or directories directly using a command.
+- **`sftp`:** Opens an interactive file-transfer session where you can browse directories and use commands such as `ls`, `get`, and `put`.
+
+For example, to connect to Ibex using SFTP, run `sftp username@ilogin.ibex.kaust.edu.sa`.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q39,A large rsync transfer with lots of files is slow to even start — is that expected?,"Yes — rsync can take a long time just to start when there are a lot of files, since it has to index everything first. You can parallelize by partitioning your data and running multiple rsync transfers at once.",https://docs.hpc.kaust.edu.sa/data_management/data_transfer_utils.html
+P3_Data_Management,P3_Q40,"When I list the SMB shares, I see names like `projects_snapdragon` or `ibex_scratch` — what do these represent?","These are shared storage locations available through the SMB service at `samba.ibex.kaust.edu.sa`. Each share name represents a different storage location. For example, `projects_snapdragon` refers to Snapdragon Project Directories, while `ibex_scratch` refers to BeeGFS Scratch Storage. You can browse and mount these shares as network drives using SMB.",https://docs.hpc.kaust.edu.sa/data_management/mountpoint_management.html
+P4_Senior_Staff,P4_Q1,What CPU is in the Shaheen III compute nodes now?,"Dual-socket AMD EPYC 9654 (""Genoa""), 192 cores per node and 384 GB of DDR5 memory. There are 4,608 of these compute nodes in total.",https://docs.hpc.kaust.edu.sa/systems/shaheen3/compute_node.html
+P4_Senior_Staff,P4_Q2,What's the interconnect on Shaheen III?,"HPE/Cray Slingshot 11 — a modern, connectionless RDMA interconnect built on enhanced Ethernet. Links run at 200 Gbps, with fine-grain adaptive routing, congestion management, and QoS built in. Topology-wise, it's a two-level Dragonfly, with 16 switches grouped per compute cabinet.",https://docs.hpc.kaust.edu.sa/systems/shaheen3/interconnect.html
+P4_Senior_Staff,P4_Q3,What injection bandwidth do the Shaheen III compute nodes get?,"200 Gbps of injection bandwidth per node, over the same private Slingshot network that connects the compute nodes to each other.",https://docs.hpc.kaust.edu.sa/systems/shaheen3/compute_node.html
+P4_Senior_Staff,P4_Q4,Is there a longer queue than 24 hours on Shaheen III?,"Yes — the `72hours` partition. It's exclusive tenancy, up to 6,144 CPUs and 16 nodes per job, with a default wall time of 1 hour and a 72-hour max. Per user, you're capped at 32 submitted jobs and 3 running at once. You'll need to request access first — email in with a justification.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q5,How many jobs can I have running concurrently on workq?,"Per user, up to 1,000 jobs submitted and 500 running concurrently.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q6,How is core-hour billing done on Shaheen III?,"You're billed per physical core — 2 CPUs allocated for an hour costs 1 core-hour. The exception is `workq`, which allocates whole nodes exclusively: there, you're charged the full 192 core-hours per node regardless of how many CPUs your job actually uses.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q7,What's the default project storage allocation for a PI?,"On Shaheen III, each Principal Investigator (PI) has a default project storage allocation of 80 TB, shared among project members. On Ibex, users can request up to 80 TB of project storage with their PI's approval by contacting `ibex@hpc.kaust.edu.sa`. Requests for larger Ibex allocations require a project proposal and approval from the Research Computing Allocations Committee (RCAC).",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html; https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P4_Senior_Staff,P4_Q8,What MPI is linked by default on Shaheen III?,"Cray MPICH is provided by default. It is also linked when the compiler wrappers `cc`, `CC`, and `ftn` are used.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/shaheen3/index.html
+P4_Senior_Staff,P4_Q9,What compiler environments are available on Shaheen III?,"Four main toolchains, each activated with `module load PrgEnv-<compiler>`:
+- `PrgEnv-cray` (the default) — Cray Compiling Environment, wrappers `cc`/`CC`/`ftn` calling `craycc`/`crayCC`/`crayftn`
+- `PrgEnv-gnu` — GCC 13, `gcc-13`/`g++-13`/`gfortran-13`
+- `PrgEnv-aocc` — AMD's AOCC, `amdclang`/`amdclang++`/`amdflang`
+- `PrgEnv-intel` — `icx`/`icpx`/`ifort`
+
+There are also two hybrid environments for mixed-language codes: `PrgEnv-gnu-amd` (GCC for Fortran, AMD Clang for C/C++) and `PrgEnv-cray-amd` (Cray for Fortran, AMD Clang for C/C++).",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/shaheen3/index.html
+P4_Senior_Staff,P4_Q10,What changed in the programming environment after the last maintenance?,"The December 2025 maintenance on Shaheen III included an operating system update and changes to the programming environment, introducing newer compiler and library modules.
+
+Applications are recommended to be recompiled using the updated environment. CPE 25.03 is the default, while older versions CPE 24.07 and 24.11 remain available. CPE 25.09 is also available but is not the default.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/shaheen3/2025-12-prgenv-modules.html
+P4_Senior_Staff,P4_Q11,What CPUs are actually available on Ibex?,"Ibex has five CPU families across its standard and large-memory compute nodes:
+
+- Intel Skylake
+- Intel Cascade Lake
+- AMD Rome
+- AMD Turin
+- Intel Sapphire Rapids
+
+Intel Skylake and Cascade Lake are available in both standard and large-memory configurations, while Intel Sapphire Rapids is listed among the large-memory nodes.",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P4_Senior_Staff,P4_Q12,What's the interconnect for the Ibex A100 GPU nodes?,"- Interconnect: InfiniBand via Mellanox/NVIDIA ConnectX-6 NICs, in a fully non-blocking leaf-spine fat-tree (up to 4 hops between any two nodes)
+- 4-GPU A100 nodes: 2 NICs at 200 Gbps each (400 Gbps aggregate)
+- 8-GPU A100 nodes: 4 NICs at 200 Gbps each (800 Gbps aggregate)
+- Both support GPU Direct RDMA — GPUs communicate directly over the network without routing through the CPU",https://docs.hpc.kaust.edu.sa/systems/ibex/interconnect.html
+P4_Senior_Staff,P4_Q13,What's the max walltime on Ibex?,"The maximum job walltime on Ibex is 14 days. You must specify a walltime for every job, whether interactive or batch. However, users who are not associated with a Principal Investigator (PI) are limited to a maximum job walltime of 2 days.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P4_Senior_Staff,P4_Q14,What are the concurrent resource caps on Ibex for an associated user?,"2,000 concurrent running jobs, 1,300 CPU cores, 24 GPUs, and 16 TB of memory.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P4_Senior_Staff,P4_Q15,Does Ibex use fair-share scheduling?,"Yes. The more frequently you run jobs, the more your priority gradually drops, which gives less-frequent users a better shot at getting their jobs scheduled.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P4_Senior_Staff,P4_Q16,What's my Ibex home vs. /ibex/user quota?,"`$HOME`: 200 GB hard quota, checked with `quota -s` — not meant for running jobs from. `/ibex/user/$USER`: 1.5 TB per user, on the WekaIO parallel filesystem, and there are no extensions if you run out — you manage your own space.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html; https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P4_Senior_Staff,P4_Q17,What's the debug partition limited to on Shaheen III?,"`debug`: exclusive tenancy, up to 384 CPUs and 1 node per job, wall time 30 minutes by default up to 4 hours max. You're also limited to 1 submitted and 1 running job at a time on this partition.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q18,Is there a dedicated partition for data-transfer jobs on Shaheen III?,"Yes — `dtn`. Exclusive tenancy, up to 1,024 CPUs and 4 nodes per job, wall time 1 hour default up to 24 hours max. It's also the only place compute jobs get read-write access to `/project` (everywhere else on compute nodes, `/project` is read-only), which is why it's the recommended way to move data between `/scratch` and `/project`.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q19,"If my job needs more RAM than a standard Ibex node, does Slurm put me on a large-memory node automatically, or do I have to ask for it specifically?","It's automatic based on what you request — ask for `--mem` at 370 GB or above and Slurm treats it as a large-memory job and puts you on one of those nodes. Worth knowing before you do: there aren't many of them, and they're sometimes mission-critical for other users, so you're expected to actually use close to what you asked for — at least 90% of it. If you want to check after a run whether you were in that range, `sacct -j <job-id> -o MaxRSSNode` shows the average memory your application actually used.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/ibex_cpu_jobs.html
+P4_Senior_Staff,P4_Q20,Does Ibex have node-local scratch storage I can use for I/O isolation?,"Yes. Some Ibex compute nodes provide local NVMe storage under `/local/`, including `/local/scratch`, which can be used to isolate a job's I/O operations or improve data-ingest performance. The available capacity varies between nodes. This storage is local to each compute node and is not shared across nodes. Users are responsible for transferring data into local storage at the start of a job and copying any results they want to keep back to shared storage before the job finishes, as Slurm removes the temporary data when the job ends.",https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P4_Senior_Staff,P4_Q21,What's the clock speed and memory of Ibex's AMD Turin compute nodes?,"2.60 GHz, with 708 GB of memory per node (192 cores/node, 50 nodes total).",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P4_Senior_Staff,P4_Q22,What's the largest-memory compute node available on Ibex?,"A single Intel Sapphire Rapids node with 16 TB of memory (128 cores, 4.10 GHz) — one step up from 8 more Sapphire Rapids nodes at 8 TB each.",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P4_Senior_Staff,P4_Q23,What MPI implementations are available to compile against on Ibex?,"Several versions of OpenMPI and MPICH are installed as modules (alongside CUDA). If `cmake`/`autoconf` can't auto-discover them, point to the install path via the library's `_HOME` variable (e.g. `${OPENMPI_HOME}`).",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/libraries.html
+P4_Senior_Staff,P4_Q24,"Is billing on the shared partition the same whole-node model as workq, or per-CPU?","On Shaheen III, the `shared` partition uses per-core accounting, where allocating 2 CPUs for one hour counts as 1 core-hour. This is the general accounting rule for CPU allocations.
+
+The `workq` partition is an explicitly documented exception. It uses exclusive-node allocation, charging the full 192 core-hours per node for each hour, regardless of how many CPUs the job uses.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q25,"How many nodes does the ppn partition have on Shaheen III, and what are they used for?","14 nodes. `ppn` hosts pre/post-processing workloads: GPU jobs needing graphics support, and large-memory jobs that need more than `workq`'s standard nodes offer.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/shaheen_pre_post_jobs.html
+P4_Senior_Staff,P4_Q26,"Besides the compute nodes, how many login and pre/post-processing nodes does Shaheen III have?","4 login nodes and 15 pre/post-processing nodes, on top of the 4,608 compute nodes and 4 datamover nodes.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P4_Senior_Staff,P4_Q27,Is there a Cray-specific profiling tool for analyzing application performance on Shaheen III?,"Yes. Shaheen III provides CrayPAT (Cray Performance Measurement and Analysis Tools) for analyzing application performance. It supports hardware performance counter analysis, tracing, and profiling, with different experiments to measure resource usage during execution.",https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/profiling/craypat.html
+P4_Senior_Staff,P4_Q28,Is there an AMD-specific profiling tool available for Shaheen III?,Yes. Shaheen III provides AMD μProf for analyzing and improving application performance. It includes tools for generating a roofline performance model to evaluate an application's computational performance.,https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/profiling/uprof.html
+P4_Senior_Staff,P4_Q29,What debugging tool is available for diagnosing a crashing parallel MPI application?,"On Shaheen III, you can use `gdb4hpc` to debug parallel applications running across multiple MPI ranks. Compile your application with the `-g` flag to include debugging information, allowing the debugger to identify source-code lines when investigating errors.",https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/debugging/gdb4hpc.html
+P4_Senior_Staff,P4_Q30,"Is there a GUI-based parallel debugger, as an alternative to a command-line one?","Yes. On Shaheen III, you can use Linaro DDT, a graphical debugger for parallel applications running across multiple MPI ranks. Compile your application with the `-g` flag to include source-level debugging information.",https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/debugging/linaro-ddt.html
+P4_Senior_Staff,P4_Q31,Does the documentation cover memory-leak detection for parallel applications?,"Yes. On Shaheen III, you can use `valgrind4hpc` to detect memory errors in parallel applications running across multiple MPI ranks.",https://docs.hpc.kaust.edu.sa/soft_env/prof_debug/debugging/valgrind4hpc.html
+P4_Senior_Staff,P4_Q32,Is there technical documentation on CPU memory hierarchy relevant to performance tuning?,"Yes — a technical article on CPU memory hierarchy, covering cache levels from L1 through last-level cache.",https://docs.hpc.kaust.edu.sa/tech_blogs/comp_arch/memory_hierarchy_cpu.html
+P4_Senior_Staff,P4_Q33,Does the documentation cover SIMD/vectorization as a CPU optimization technique?,"Yes — a technical article on SIMD vectorization, covering concepts like AVX and FMA.",https://docs.hpc.kaust.edu.sa/tech_blogs/comp_arch/simd_vectorization.html
+P4_Senior_Staff,P4_Q34,Is there a technical reference explaining the CPU architectures available across KSL systems?,Yes — a technical article covering the CPU architectures available on both Shaheen III and Ibex.,https://docs.hpc.kaust.edu.sa/tech_blogs/comp_arch/cpu_arch.html
+P4_Senior_Staff,P4_Q35,Is there separate documentation for setting up SLURM job arrays?,"Yes — add `#SBATCH --array=N-M[:S]` to run the same script once per array ID across a start (N), end (M), and optional step size (S).",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/jobarray.html
+P4_Senior_Staff,P4_Q36,"Is there documentation for setting up job dependencies, so one job only starts after another finishes?","Yes — use `sbatch --dependency=<type:job_id[:job_id]...>` to defer a job's start until the specified prior jobs reach a given state (e.g. completed, failed).",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/dependencies.html
+P4_Senior_Staff,P4_Q37,Does the documentation cover more complex multi-step workflows beyond basic job arrays and dependencies?,It covers two things: job arrays (running the same script repeatedly across a range of IDs) and job dependencies (chaining jobs so one starts only after another finishes).,https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/complex_workflows.html
+P4_Senior_Staff,P4_Q38,What's special about Ibex's large-memory Skylake nodes compared to its standard Skylake nodes?,"Standard Skylake: 2.60 GHz, 350 GB memory, 106 nodes. The large-memory variant runs faster (3.70 GHz) with far more memory (3 TB), but only 4 nodes exist.",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P4_Senior_Staff,P4_Q39,Does Ibex use the same PrgEnv compiler-environment system as Shaheen III?,"No — PrgEnv (`PrgEnv-cray`, `PrgEnv-gnu`, etc.) is specific to Shaheen III's Cray programming environment. Ibex doesn't use this system; its compilers and libraries are managed as separate modules instead.",https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/shaheen3/index.html; https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/libraries.html
+P4_Senior_Staff,P4_Q40,How does network bandwidth for Ibex's CPU nodes compare to its GPU nodes?,"On Ibex, CPU compute nodes use HDR 100 InfiniBand with a theoretical peak bandwidth of 100 Gbps (12.5 GB/s). GPU nodes also use HDR InfiniBand, but their bandwidth varies by node configuration, with speeds of 100 Gbps or 200 Gbps (25 GB/s). A100 GPU nodes are among those capable of reaching 200 Gbps.",https://docs.hpc.kaust.edu.sa/systems/ibex/compute_node.html
+P5_Troubleshooting,P5_Q1,"""shaheen not working, can't login""",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q2,"""getting 'not in authorised IP range' error""",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q3,"""ssh keeps asking for password even after I set up my key""",Add the `-i` flag with your key's path: `ssh -X -i /path/to/id_rsa username@ilogin.ibex.kaust.edu.sa`. This is only needed if your key isn't in the default location (`~/.ssh/id_rsa`); otherwise `ssh` finds it automatically.,https://docs.hpc.kaust.edu.sa/quickstart/passwordless_ssh.html
+P5_Troubleshooting,P5_Q4,"can i check if i'm actually linked to a pi, or do i have to just guess",Run `whoismypi`.,https://docs.hpc.kaust.edu.sa/systems/ibex/faqs.html
+P5_Troubleshooting,P5_Q5,"""my ssh session to shaheen keeps dropping""",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q6,"""it's asking me for my OTP every single time, annoying""",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q7,"""what's the exact command to ssh into shaheen 3?""",`ssh -X <username>@shaheen.hpc.kaust.edu.sa`,https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html
+P5_Troubleshooting,P5_Q8,"""lost my OTP seed / phone, can't get past 2FA""",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q9,"""getting an error about account specification when submitting jobs""","If you receive an account specification error when submitting a Slurm job, contact the appropriate helpdesk and include your username, the exact error message, and your job script.
+
+- **Ibex:** `ibex@hpc.kaust.edu.sa`
+- **Shaheen III:** `help@hpc.kaust.edu.sa`",https://docs.hpc.kaust.edu.sa/quickstart/ibex.html; https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html
+P5_Troubleshooting,P5_Q10,"""my project data from shaheen 2 is gone on shaheen 3""",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q11,"""where did my scratch data go?!""","Your scratch data may have been removed under the system's purge policy, depending on where it was stored.
+
+- **Shaheen III:** Files in the Capacity and Bandwidth scratch tiers are subject to a 60-day purge policy. The IOPS tier is excluded from this purge policy.
+- **Ibex:** Data in `/ibex/tmp/$USER` is automatically purged after 60 days. Data in `/ibex/user/$USER` is retained for the lifetime of your Ibex account.
+
+If these policies don't explain the missing files, contact the appropriate support team for assistance.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html; https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P5_Troubleshooting,P5_Q12,"""how do I check my project's remaining core hours?""","On Shaheen III, run `sb <project-id>` to check your project's remaining core-hour balance. For example, `sb k01` displays the project's allocation history, total allocated core hours, usage, remaining balance, and expiry date.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q13,"""how do I check my quota/disk usage on shaheen?""","A few tools, depending on what you're checking:
+- `kuq` — your scratch and project quotas together
+- `kpq <project-id>` — PI-level project quota
+- `quota -s` — home directory quota
+- `lfs quota -uh <user> /lustre2` — direct Lustre quota check, useful for project-filesystem detail",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P5_Troubleshooting,P5_Q14,"""what's my home directory quota?""","On Shaheen III, home is 200 GB per user, checked with `quota -s`. On Ibex, home also has a 200 GB hard quota (check with `quota -s`), and there's a separate `/ibex/user/$USER` with a 1.5 TB limit for job I/O.",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html; https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html
+P5_Troubleshooting,P5_Q15,"""my job has been pending forever, why isn't it running?""","If your job remains pending on Ibex or Shaheen III, check its scheduling status using:
+
+1. Run `squeue -u $USER` to view your submitted jobs and check the `REASON` column. For example, `Priority` indicates the job is waiting because of scheduling priority.
+2. Run `scontrol show job <jobid>` to see more detailed job information, including `JobState` and `Reason`.
+3. Check whether your requested resources and job limits match the system's scheduling policies.
+
+The exact reason depends on your job's status and resource request.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html; https://docs.hpc.kaust.edu.sa/policy/ibex.html; https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P5_Troubleshooting,P5_Q16,"""how do I see more detail on why my job is stuck?""","Run `scontrol show job <jobid>` — it gives you the full picture, including `JobState` and the `Reason` for a pending job.
+
+This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q17,"""how do I cancel my job, it's stuck""","To cancel a job on Ibex or Shaheen III:
+
+1. Run `squeue -u $USER` to find your job ID.
+2. Cancel the job using `scancel <jobid>`.
+3. If the job does not terminate, you can use `scancel -f <jobid>`, as shown in the Slurm interactive-job examples.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/interactive_jobs/rstudio.html
+P5_Troubleshooting,P5_Q18,"""job finished/died, how do I see what went wrong?""","Run `sacct -j <jobid>` — it shows accounting data for the job, including resource usage and exit codes, which is usually enough to see what went wrong.
+
+This applies on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q19,"""hit a limit on number of running jobs / cpus on ibex""","On Ibex, the following resource limits apply:
+
+- **Running jobs:** Maximum 2,000, including job arrays.
+- **CPU cores:** Maximum 1,300 across running jobs.
+- **GPUs:** Maximum 24 across running jobs.
+- **Memory:** Maximum 16 TB across running jobs.
+- **Walltime:** Maximum 14 days per job.
+
+Users who are not associated with a Principal Investigator (PI) have stricter limits: 20 CPUs, 256 GB of memory, 1 GPU (`gtx1080ti` or `rtx2080ti`), and a maximum job walltime of 2 days.",https://docs.hpc.kaust.edu.sa/policy/ibex.html
+P5_Troubleshooting,P5_Q20,"""hit a job limit on shaheen workq/debug/shared partition""","Depends on which partition you're using:
+- `workq`: up to 786,432 CPUs per job, 24 h max, 1,000 submitted / 500 running per user
+- `shared`: up to 64 CPUs per job (4 per node), 24 h max
+- `debug`: up to 384 CPUs per job, 30 min default / 4 h max, 1 submitted / 1 running per user
+- `72hours`: up to 6,144 CPUs per job, 1 h default / 72 h max, 32 submitted / 3 running per user — you need to request access by email first, with a justification",https://docs.hpc.kaust.edu.sa/policy/shaheen3.html
+P5_Troubleshooting,P5_Q21,how do i see what partitions are even available and whether they're up,"Run `sinfo` — it lists the partitions, their state (up/down/drained), job size and time limits, and node counts by state (allocated/idle/down). This works the same way on both Shaheen III and Ibex.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q22,how do i filter squeue to just one job by its name,`squeue -n jupyter-dask` (swap in your own job's name).,https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q23,can i check which gpus are actually free before i submit,"On Ibex, yes — `ginfo` shows used/idle/down counts per GPU type. Filter further with `ginfo --cpu 100 a100` (free CPUs), or combine filters: `ginfo --cpu 20 --gpu 2 --mem 512 a100`. `ginfo --help` lists all the options.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q24,need an interactive shell to debug my code without writing a full batch script,"You can use Slurm to request an interactive allocation for debugging or testing without writing a full batch script.
+
+On Shaheen III, for example, run `salloc --partition=debug -N 2` to request two nodes in the `debug` partition. Once the allocation is granted, use `srun` to launch your commands or application on the allocated compute nodes.
+
+On Ibex, you can also request interactive compute resources through Slurm, but the partition and resource options should follow Ibex's configuration.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q25,"kpq output shows two lines, /lustre and /lustre2 — which one is my scratch?","On Shaheen III, the `/lustre2` line in `kpq`'s output is actually your `/scratch` usage, not a second project filesystem — it's labeled by its underlying mount, not by name.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q26,"ssh-copy-id isn't a command on my machine, what else can i do","On Ibex, copy your public key manually: open `~/.ssh/id_rsa.pub` (or `id_rsa.pub` under `C:\Users\<yourname>\.ssh\` on Windows), log in with your password, then paste it into `~/.ssh/authorized_keys` there (create the `.ssh` folder first if needed, and set permissions with `chmod 700 ~/.ssh` and `chmod 600 ~/.ssh/authorized_keys`).",https://docs.hpc.kaust.edu.sa/quickstart/passwordless_ssh.html
+P5_Troubleshooting,P5_Q27,generated an ssh key but can't find the public key file,"On Ibex: on Linux/macOS, it's at `~/.ssh/id_rsa.pub`. On Windows, under `C:\Users\<yourname>\.ssh\`.",https://docs.hpc.kaust.edu.sa/quickstart/passwordless_ssh.html
+P5_Troubleshooting,P5_Q28,didn't set a wall time and my ibex job died right away,"On Ibex, you must specify a walltime for every Slurm job, whether interactive or batch. For example, add `#SBATCH --time=01:00:00` to a batch script to request one hour. If your job terminated immediately, check its job status and exit code using `sacct -j <jobid>` to investigate what happened.",https://docs.hpc.kaust.edu.sa/policy/ibex.html; https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q29,jupyter job is running but i can't find the tunnel command to connect,"The SSH tunneling command is printed in your Jupyter job's Slurm output.
+
+- **Ibex:** Depending on the job script, check the `.err` file (such as `%x-%j-slurm.err`) or the `slurm-<jobid>.out` file.
+- **Shaheen III:** Check the `slurm-<jobid>.out` file.
+
+Copy the `ssh -L` command into a terminal on your local computer, then open the provided Jupyter URL in your browser.",https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/interactive_jobs/jupyter.html
+P5_Troubleshooting,P5_Q30,"forgot which script i submitted for a job, can i check its working directory",Yes — `scontrol show job <jobid>` includes `Command=` (the exact script path used) and `WorkDir=` (the directory it ran from). This works the same way on both Shaheen III and Ibex.,https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html
+P5_Troubleshooting,P5_Q31,getting 'too many authentication failures' when i try to ssh in,I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q32,"my allocation ran out, how do i renew it",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q33,getting 'account is closed' message when submitting,I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q34,"home directory suddenly read-only, can't save anything",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q35,getting 'srun: error: unable to allocate resources' right away,I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q36,"project got a new id, old scripts failing with invalid account now",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q37,"filesystem feels really slow today, is something down",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q38,My MPI application runs successfully on one node on Shaheen III but crashes when I run it across multiple nodes. What is causing this?,I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q39,"getting 'node failure' on my job, was it something i did",I don't have enough information in the KSL documentation to answer this.,
+P5_Troubleshooting,P5_Q40,"My Slurm job completed successfully on Shaheen III, but the output file is empty. What went wrong?",I don't have enough information in the KSL documentation to answer this.,

@@ -46,6 +46,7 @@ class Settings:
     model: str = "Qwen/Qwen3.8-27B"
     model_revision: str = "main"
     adapter: str = ""
+    system_prompt: str = "system_prompt"   # which instructions in prompts/ (system_prompt.txt is the chosen one)
     max_new_tokens: int = 1024
     vllm_url: str = "http://127.0.0.1:8001/v1"
     vllm_model: str = "qwen3.8-27b"
@@ -89,6 +90,7 @@ class Settings:
             model=pick("KSL_MODEL", m, "name", cls.model),
             model_revision=pick("KSL_MODEL_REVISION", m, "revision", cls.model_revision),
             adapter=pick("KSL_ADAPTER", m, "adapter", cls.adapter) or "",
+            system_prompt=pick("KSL_SYSTEM_PROMPT", m, "system_prompt", cls.system_prompt),
             max_new_tokens=int(pick("KSL_MAX_NEW_TOKENS", m, "max_new_tokens", cls.max_new_tokens)),
             vllm_url=pick("KSL_VLLM_URL", m, "vllm_url", cls.vllm_url),
             vllm_model=pick("KSL_VLLM_MODEL", m, "vllm_model", cls.vllm_model),

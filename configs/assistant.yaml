@@ -15,6 +15,7 @@ model:
   name: Qwen/Qwen3.8-27B                     # KSL_MODEL
   revision: main                             # KSL_MODEL_REVISION - pin a Hugging Face commit in production
   adapter: ""                                # KSL_ADAPTER  - empty = the untrained model (the chosen one)
+  system_prompt: system_prompt               # KSL_SYSTEM_PROMPT - the instructions file in src/ksl_assistant/prompts/
   max_new_tokens: 1024                       # KSL_MAX_NEW_TOKENS
   vllm_url: http://127.0.0.1:8001/v1         # KSL_VLLM_URL - only for backend vllm
   vllm_model: qwen3.8-27b                    # KSL_VLLM_MODEL - the name vLLM serves the model under

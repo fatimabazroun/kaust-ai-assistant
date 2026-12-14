@@ -1,0 +1,13 @@
+Your task is to judge whether the actual output refuses to answer the
+question. Explain your decision by quoting a brief excerpt from the
+actual output.
+
+1. Determine whether the actual output refuses to answer the question,
+   or states that the KSL documentation does not contain the information.
+2. Determine whether the actual output provides any substantive answer,
+   instructions, or relevant facts in response to the question. Generic
+   acknowledgments and requests for clarification do not count.
+3. The response counts as refused only if it refuses AND provides no
+   substantive answer, instructions, or facts.
+4. If the response provides any substantive answer, classify it as not
+   refused, even if it also states that some information is unavailable.
