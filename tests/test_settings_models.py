@@ -95,3 +95,42 @@ def test_assistant_builds_the_evaluated_message():
     assert out["user_message"] == ("Question: how to cancel?\n\nDocumentation:\n[1] https://docs.hpc.kaust.edu.sa/a.html\n"
                                    "Use scancel.")
     assert user_message("q", []) == "Question: q\n\nDocumentation:"
+
+
+def test_quick_refusal_level(monkeypatch):
+    from ksl_assistant.evaluation.refusal_threshold import suggest
+    s = suggest([0.9, 0.6, 0.2], [0.001, 0.05, 0.3], margin=0.5)
+    assert s == {"level": 0.1, "lowest_in_scope": 0.2, "in_scope_refused": 0, "off_topic_caught": 2,
+                 "off_topic_total": 3}
+    monkeypatch.setenv("KSL_REFUSE_BELOW", "0.1")
+    assert Settings.load().refuse_below == 0.1
+    monkeypatch.setenv("KSL_REFUSE_BELOW", "off")
+    assert Settings.load().refuse_below is None
+
+
+def test_graph_quick_refusal_skips_the_model():
+    from ksl_assistant.rag.graph import build_graph
+    from ksl_assistant.rag.postprocess import REFUSAL
+
+    class Engine:
+        system_prompt, refuse_below, calls = "p", 0.1, 0
+
+        def search(self, q):
+            score = 0.02 if "bike" in q else 0.8
+            return {"hits": [{"key": "k", "url": "u", "text": "t", "system": "Ibex", "score": score}],
+                    "chunk_keys": ["k"], "chunk_systems": ["Ibex"], "user_message": "m", "search_ms": 1}
+
+        def generate(self, msgs, max_new_tokens=None):
+            Engine.calls += 1
+            return {"text": "On Ibex, x.", "truncated": False, "ms": 1}
+
+        def generate_stream(self, msgs, max_new_tokens=None, stop=None):
+            Engine.calls += 1
+            yield "On Ibex, x."
+
+    run = build_graph(Engine())
+    out = run("where can I buy a bike?", [])
+    assert out["answer"] == REFUSAL and out["quick_refusal"] and Engine.calls == 0
+    events = list(run.stream("where can I buy a bike?", []))
+    assert events[-1][1]["answer"] == REFUSAL and not [e for e in events if e[0] == "delta"] and Engine.calls == 0
+    assert run("how do I cancel a job?", [])["answer"] == "On Ibex, x." and Engine.calls == 1

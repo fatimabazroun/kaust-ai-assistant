@@ -6,6 +6,9 @@ search:
   collection: ksl_docs                       # KSL_COLLECTION  - the alias the automatic update moves
   top_k: 5                                   # KSL_TOP_K       - chunks given to the model
   candidates: 50                             # KSL_CANDIDATES  - hybrid-search candidates the reranker re-scores
+  refuse_below: null                         # KSL_REFUSE_BELOW - quick refusal: if the best chunk's reranker score
+                                             #   is below this, refuse without the model. null = off. Set it from
+                                             #   python -m ksl_assistant.evaluation.refusal_threshold (see guide)
 
 model:
   backend: hf                                # KSL_BACKEND  - hf (in this process, 4-bit) | vllm (a vLLM server) | fake

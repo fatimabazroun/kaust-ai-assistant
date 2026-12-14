@@ -8,6 +8,8 @@ Libraries: re (built into Python).
 import re
 
 REFUSAL = "This isn't covered in the KSL documentation. Please contact help@hpc.kaust.edu.sa and the team can help."
+MORE_HELP = "Anything else you need help with?"      # after a refusal (neutral voice, no system names)
+HELPDESK_FROM_QUESTION = 3        # normal answers get the "Still stuck?" line from the 3rd question of a chat
 IBEX_HELP = "ibex@hpc.kaust.edu.sa"
 GENERAL_HELP = "help@hpc.kaust.edu.sa"
 
@@ -85,22 +87,33 @@ def strip_app_parts(reply: str) -> str:
     text = reply.strip()
     text = re.sub(r"^Hi!\s*", "", text)
     text = text.split("\n\nWhat to include in the email:")[0]
+    text = text.split("\n\n" + MORE_HELP)[0]
     text = re.sub(r"\n*Still stuck\? Contact [^\n]*$", "", text.strip())
     return text.strip()
 
 
-def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "") -> dict:
-    """The reply as the user sees it, plus what the widget needs to show it."""
+def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "", question_number: int = 1) -> dict:
+    """The reply as the user sees it, plus what the widget needs to show it.
+
+    The app adds, never the model:
+      "Hi!"                    on the first reply of a chat
+      "Still stuck? Contact"   on partial answers always; on normal answers from the 3rd question of a chat on
+                               (by then the visitor may be stuck); never on refusals (the refusal names the helpdesk)
+      email tips               on partial answers and refusals (what to put in a helpdesk email)
+      "Anything else …?"       after a refusal, to keep the conversation going
+    question_number counts the visitor's questions in this chat, this one included."""
     answer = answer.strip()
     kind = answer_kind(answer)
     system = "general" if kind == "refusal" else answer_system(answer, chunk_systems, question)
     text = answer
     if first_reply:
         text = ("Hi! " + text) if text[:1].isalnum() else ("Hi!\n\n" + text)
-    if kind != "refusal":                 # the refusal sentence already names the helpdesk
+    if kind == "partial" or (kind == "answer" and question_number >= HELPDESK_FROM_QUESTION):
         text += "\n\n" + helpdesk_line(system)
     tips = EMAIL_TIPS if kind in ("partial", "refusal") else []
     if tips:
         text += "\n\nWhat to include in the email:\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(tips, 1))
+    if kind == "refusal":
+        text += "\n\n" + MORE_HELP
     return {"reply": text, "model_answer": answer, "kind": kind, "system": system,
             "sources": sources(answer), "email_tips": tips}

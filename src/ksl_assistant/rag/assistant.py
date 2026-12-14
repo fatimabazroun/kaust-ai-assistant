@@ -43,6 +43,7 @@ class Assistant:
             from ..retrieval.search import Searcher
             searcher = Searcher(s.qdrant_url, s.collection, top_k=s.top_k, candidates=s.candidates)
         self.searcher, self.model = searcher, model or load_model(s)
+        self.refuse_below = s.refuse_below           # quick refusal (graph.py); None = off
         self.description = f"{self.model.description}; search: {s.collection} (top {s.top_k} of {s.candidates})"
 
     def search(self, question: str) -> dict:
@@ -78,6 +79,7 @@ class FakeAssistant:
         self.model = FakeModel()
         self.system_prompt = "fake system prompt"
         self.description = "fake assistant (KSL_BACKEND=fake)"
+        self.refuse_below = None
 
     def search(self, question: str) -> dict:
         q = question.lower()

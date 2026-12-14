@@ -31,14 +31,16 @@ def test_sources():
 def test_first_reply_and_helpdesk():
     r = finish(IBEX, first_reply=True)
     assert r["reply"].startswith("Hi! On Ibex")
-    assert r["reply"].endswith("Still stuck? Contact ibex@hpc.kaust.edu.sa")
+    assert "Still stuck?" not in r["reply"]                       # not on the first questions of a chat
     assert r["email_tips"] == []
-    r2 = finish(IBEX, first_reply=False)
-    assert r2["reply"].startswith("On Ibex")
+    assert "Still stuck?" not in finish(IBEX, False, question_number=2)["reply"]
+    r3 = finish(IBEX, first_reply=False, question_number=3)       # from the 3rd question on
+    assert r3["reply"].startswith("On Ibex")
+    assert r3["reply"].endswith("Still stuck? Contact ibex@hpc.kaust.edu.sa")
 
 
 def test_both_systems_helpdesk():
-    r = finish(BOTH, first_reply=False)
+    r = finish(BOTH, first_reply=False, question_number=4)
     assert "ibex@hpc.kaust.edu.sa (Ibex) or help@hpc.kaust.edu.sa (Shaheen III)" in r["reply"]
 
 
@@ -46,11 +48,12 @@ def test_refusal_has_tips_and_no_extra_line():
     r = finish(REFUSAL, first_reply=False)
     assert "Still stuck?" not in r["reply"]
     assert r["kind"] == "refusal" and len(r["email_tips"]) == 5
+    assert r["reply"].endswith("\n\nAnything else you need help with?")
 
 
 def test_partial_has_tips():
-    r = finish(PARTIAL, first_reply=False)
-    assert r["kind"] == "partial" and "help@hpc.kaust.edu.sa" in r["reply"] and r["email_tips"]
+    r = finish(PARTIAL, first_reply=False)                        # partial answers: helpdesk line every time
+    assert r["kind"] == "partial" and "Still stuck?" in r["reply"] and r["email_tips"]
 
 
 def test_code_block_first():
@@ -61,7 +64,8 @@ def test_code_block_first():
 def test_strip_app_parts_round_trip():
     from ksl_assistant.rag.postprocess import strip_app_parts
     for answer, first in ((IBEX, True), (BOTH, False), (PARTIAL, True), (REFUSAL, False)):
-        assert strip_app_parts(finish(answer, first)["reply"]) == answer.strip()
+        for n in (1, 3):
+            assert strip_app_parts(finish(answer, first, question_number=n)["reply"]) == answer.strip()
 
 
 def test_sources_one_link_per_line():

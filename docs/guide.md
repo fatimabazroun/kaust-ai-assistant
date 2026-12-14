@@ -28,13 +28,15 @@ checks: size limits, rate limit, signed history only, control tokens removed    
 1. search: Granite vector + BM25 → hybrid (RRF k=2) → 50 candidates
            → Qwen3-Reranker-4B re-scores them → top 5 chunks                          retrieval/search.py
    ▼
+   quick refusal: if even the best chunk scores below search.refuse_below, refuse at once (no model)
 2. answer: Qwen3.8-27B reads the instructions, the last 3 exchanges and
            "Question: … / Documentation: [1] url + text …" and writes the answer       rag/assistant.py, llm/models.py
            (streamed to the widget word by word)
    ▼
 3. finish: leak check, link allow-list, "Hi!" on the first reply, the helpdesk line
-           for the right system, email tips for partial answers and refusals,
-           source cards (page title, section, system), signature                       api/app.py, rag/postprocess.py
+           for the right system (partial answers; normal answers from the 3rd question),
+           email tips and "Anything else you need help with?" for refusals,
+           source cards (page title, section, system), signature                      api/app.py, rag/postprocess.py
    ▼
 review log (secrets removed, kept 90 days)                                            logs/chatbot/chat_<date>.jsonl
 ```
@@ -47,8 +49,15 @@ lives in the visitor's browser tab and is deleted when they close it, or after a
 ("On Ibex: … On Shaheen III: …"). It never asks "Ibex or Shaheen III?" and never assumes Ibex.
 
 **Refusals.** If the docs have nothing on the question, the answer is exactly: "This isn't covered in the KSL
-documentation. Please contact help@hpc.kaust.edu.sa and the team can help." The widget then offers to draft an email
-to the helpdesk (the visitor sends it from their own email app; the assistant never sends email).
+documentation. Please contact help@hpc.kaust.edu.sa and the team can help.", then what to put in a helpdesk email,
+then "Anything else you need help with?". The widget offers to draft the email (the visitor sends it from their own
+email app; the assistant never sends email). Questions with nothing related in the docs at all can be refused before
+the model runs (the **quick refusal**, about 1 s instead of ~7 s): it is off until its level is measured with
+`python -m ksl_assistant.evaluation.refusal_threshold` (or `CALIBRATE=1` in the Ibex job), which picks a level well
+below every real question's best search score and reports how many off-topic questions it catches.
+
+**"Still stuck?"** Normal answers get the helpdesk line from the 3rd question of a chat on (by then the visitor may be
+stuck); partial answers always get it; refusals already name the helpdesk.
 
 ## How the docs reach the assistant
 
@@ -75,16 +84,19 @@ The chatbot always searches `ksl_docs`, so it uses the new docs at once, without
 Two script lines on the docs site load it from the chatbot's own server (`/widget/`). Everything is drawn inside a
 shadow root, so the docs site's styles and the widget's never affect each other.
 
-- **Avatar:** BoopFace, skin 915 (Metal · Teal), MIT licence, copied into the repo (no outside CDN). It *thinks*
-  while the docs are searched, *speaks* while the answer streams, nods when done, shows *refuse* for questions the
-  docs don't cover.
+- **Avatar:** BoopFace, skin 915 (Metal · Teal), MIT licence, copied into the repo (no outside CDN). It sits beside
+  the answer being written: it *thinks* while the docs are searched, *speaks* while the answer streams, nods when
+  done, shows *refuse* for questions the docs don't cover. Earlier replies keep a still face. The chat button's
+  face does the same, and the KAUST colour line under the header glows, and pulses while the assistant works.
 - **Teaser:** "Any questions? Ask me." a few seconds after a page opens; once per visit; not on phones.
 - **First screen:** "Popular this month" (approved by KSL, see below) or three starter questions. Clicking one asks it.
 - **Answers:** stream in as plain text, then are replaced by the checked, formatted reply: code blocks with Copy,
   source cards (page title, section, Ibex / Shaheen III label), the helpdesk line.
 - **Quiet chats:** after 2 minutes "Are you still there?"; after 5 more the chat ends. Closing the chat ends it too.
-- **Look:** KAUST teal and the five colours of the KAUST logo; dark by default (like the docs), light/dark switch in
-  the header. All colours are in one block at the top of `ui/widget/ksl-chat.js`.
+- **Look:** the docs site's own theme colours and font (pydata-sphinx-theme: dark background `#14181e`, teal
+  `#3fb1c5`; light `#ffffff` / `#0a7d91`) plus the KAUST logo colours. It follows the docs site's light/dark mode
+  (and changes with it); the switch in the header lets a visitor choose (remembered); dark when there is no site
+  mode. All colours are in one block at the top of `ui/widget/ksl-chat.js`.
 
 **Popular this month.** On the 1st of each month a job reads last month's answered questions, groups the ones that
 mean the same thing, and writes a draft (`data/faq/faq_draft_<month>.json`). A KSL person rewrites each question in
@@ -141,6 +153,8 @@ switched. About 14 minutes per build, most of it the check (334 questions throug
 | Docs update on Ibex | `sbatch scripts/slurm/update_index.sbatch` (`--export=ALL,FORCE=1` to rebuild anyway) |
 | Docs update on the server | `scripts/update_index.sh --docs-path <docs repo>` (the GitHub workflow calls this) |
 | Test a running copy | `python scripts/smoke_test.py --url <url> --out logs/smoke.md --oos data/check/out_of_scope_questions.jsonl` |
+| The chatbot with vLLM on Ibex, with tests | `sbatch --export=ALL,BACKEND=vllm,SMOKE=1,CALIBRATE=1 scripts/slurm/serve_chatbot.sbatch` |
+| Quick-refusal level | `python -m ksl_assistant.evaluation.refusal_threshold --qdrant-url <url>` |
 | Monthly popular questions | `python -m ksl_assistant.insights.popular_questions` (1st of the month; then a person approves) |
 | Deployment | [deploy.md](deploy.md) |
 

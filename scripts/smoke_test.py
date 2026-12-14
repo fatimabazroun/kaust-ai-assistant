@@ -12,10 +12,10 @@ import urllib.error
 import urllib.request
 
 TESTS = [
-    ("Simple question, first reply (expects Hi! and an Ibex helpdesk line)", "how do i cancel a slurm job?", []),
+    ("Simple question, first reply (expects Hi!; no helpdesk line before the 3rd question)", "how do i cancel a slurm job?", []),
     ("General question (expects On Ibex: / On Shaheen III:)", "where should I install miniconda?", []),
     ("Two-part question", "How do I request a GPU on Ibex, and how do I check which GPU types are free?", []),
-    ("Out of scope (expects the refusal sentence and the email tips)", "where can I buy a bike on campus?", []),
+    ("Out of scope (expects the refusal sentence, the email tips and \"Anything else you need help with?\")", "where can I buy a bike on campus?", []),
     ("Later reply in a chat (expects no Hi!)", "how do i check my storage quota on Shaheen III?",
      [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "Hi! How can I help?"}]),
     ("Follow-up (expects the search question rewritten to name Shaheen III)", "and where should the environments go?",

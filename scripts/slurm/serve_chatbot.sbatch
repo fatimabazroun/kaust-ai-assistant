@@ -3,7 +3,15 @@
 # from your laptop through an SSH tunnel. For trying it out and showing it; not the deployment (docs/deploy.md).
 # Submit from the repo root:
 #   sbatch --mail-type=BEGIN,END,FAIL --mail-user=YOUR_KAUST_EMAIL scripts/slurm/serve_chatbot.sbatch
-#   Options (--export=ALL,...): HOURS=2 (how long it stays up), QDRANT_DATA, KSL_COLLECTION, VENV.
+#   Options (--export=ALL,...): HOURS=2 (how long it stays up), QDRANT_DATA, KSL_COLLECTION, VENV,
+#     BACKEND=vllm   answer with vLLM (the full bf16 model in a vLLM container) instead of the 4-bit model in process
+#     SMOKE=1        run the test questions (6 + streaming + 40 out-of-scope) once it is up: logs/smoke-<job>.md
+#     CALIBRATE=1    first measure the quick-refusal level (334 real + 40 off-topic questions, search only, ~10 min)
+#   vLLM test:  sbatch --export=ALL,BACKEND=vllm,SMOKE=1,CALIBRATE=1 --mail-type=... scripts/slurm/serve_chatbot.sbatch
+#   vLLM needs its container once (login node, ~10 GB):
+#     export SINGULARITY_TMPDIR=/ibex/user/$USER/tmp SINGULARITY_CACHEDIR=/ibex/user/$USER/singularity_cache
+#     singularity pull /ibex/user/$USER/containers/vllm-openai.sif docker://vllm/vllm-openai:latest
+#   (note the version it pulled: singularity exec /ibex/user/$USER/containers/vllm-openai.sif vllm --version)
 # When the job is running, the log (logs/slurm/ksl-serve-<job>.out) prints the exact ssh command and link.
 #
 # Default search index: the one the automatic update built and checked (alias ksl_docs). Uses the existing deepeval
@@ -29,6 +37,10 @@ export HF_HOME=${HF_HOME:-/ibex/user/$USER/hf_cache}
 export FASTEMBED_CACHE=${FASTEMBED_CACHE:-/ibex/user/$USER/cache/fastembed}
 export KSL_LOG_DIR=logs/chatbot
 export KSL_HISTORY_SECRET=${KSL_HISTORY_SECRET:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}
+export KSL_RATE_LIMIT_PER_MIN=${KSL_RATE_LIMIT_PER_MIN:-200}     # a test copy: the smoke test asks quickly
+BACKEND=${BACKEND:-hf}
+VLLM_SIF=${VLLM_SIF:-/ibex/user/$USER/containers/vllm-openai.sif}
+VLLM_GPU_UTIL=${VLLM_GPU_UTIL:-0.78}  # vLLM's share of the A100 (bf16 weights ~54 GB + cache); the rest is search
 
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1]); s.close()'; }
 
@@ -50,13 +62,39 @@ QPID=$!
 for i in $(seq 1 60); do curl -fs "http://127.0.0.1:$QPORT/healthz" >/dev/null && break; sleep 2; done
 export QDRANT_URL=http://127.0.0.1:$QPORT
 
+if [ "${CALIBRATE:-0}" = "1" ]; then
+    echo "Measuring the quick-refusal level (search only) ... | $(date)"
+    python3 -m ksl_assistant.evaluation.refusal_threshold --qdrant-url "$QDRANT_URL" --collection "$KSL_COLLECTION" \
+        --out "logs/refusal_threshold_$SLURM_JOB_ID" || echo "WARNING: calibration failed, continuing"
+fi
+
+VPID=""
+if [ "$BACKEND" = "vllm" ]; then
+    [ -f "$VLLM_SIF" ] || { echo "ERROR: no vLLM container at $VLLM_SIF (see the pull command at the top)"; exit 1; }
+    VPORT=$(free_port)
+    echo "Starting vLLM (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
+    HF_HUB_OFFLINE=1 singularity exec --nv -B /ibex/user:/ibex/user --env HF_HOME="$HF_HOME" "$VLLM_SIF" \
+        vllm serve "${KSL_MODEL:-Qwen/Qwen3.8-27B}" --served-model-name qwen3.8-27b --host 127.0.0.1 --port "$VPORT" \
+        --max-model-len 16384 --gpu-memory-utilization "$VLLM_GPU_UTIL" --generation-config vllm \
+        > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
+    VPID=$!
+    for i in $(seq 1 120); do
+        curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null 2>&1 && break
+        kill -0 $VPID 2>/dev/null || { echo "ERROR: vLLM stopped; see logs/slurm/vllm-$SLURM_JOB_ID.log"; exit 1; }
+        sleep 10
+    done
+    curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null || { echo "ERROR: vLLM did not start in 20 min"; exit 1; }
+    echo "vLLM $(singularity exec "$VLLM_SIF" vllm --version 2>/dev/null) is up | $(date)"
+    export KSL_BACKEND=vllm KSL_VLLM_URL="http://127.0.0.1:$VPORT/v1" KSL_VLLM_MODEL=qwen3.8-27b
+fi
+
 # The chatbot; the demo page is served by the chatbot itself, so the browser talks to one address only
 PORT=$(free_port)
 NODE=$(hostname -s)
 export KSL_ALLOWED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
 python3 -m ksl_assistant.api --host 0.0.0.0 --port "$PORT" > "logs/slurm/ksl-api-$SLURM_JOB_ID.log" 2>&1 &
 APID=$!
-trap 'kill $APID $QPID 2>/dev/null || true' EXIT
+trap 'kill $APID $QPID $VPID 2>/dev/null || true' EXIT
 
 echo "Loading the models (a few minutes) ... | $(date) | $NODE"
 for i in $(seq 1 180); do
@@ -65,6 +103,11 @@ for i in $(seq 1 180); do
     sleep 10
 done
 curl -fs "http://127.0.0.1:$PORT/health"; echo
+if [ "${SMOKE:-0}" = "1" ]; then
+    echo "Test questions ($BACKEND) ... | $(date)"
+    python3 scripts/smoke_test.py --url "http://127.0.0.1:$PORT" --out "logs/smoke-$SLURM_JOB_ID.md" \
+        --oos data/check/out_of_scope_questions.jsonl || echo "WARNING: smoke test failed"
+fi
 cat <<MSG
 
 ==================================================================================================

@@ -268,13 +268,17 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
     safe = safe_links(answer, settings.link_allow)                              # LLM05
     if safe != answer:
         flags.append("link_removed")
-    result = finish(safe, req.greet and not history, out["search"]["chunk_systems"], out["question"])
+    question_number = 1 + sum(1 for t in req.history if t.role == "user")
+    result = finish(safe, req.greet and not history, out["search"]["chunk_systems"], out["question"],
+                    question_number=question_number)
     _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "question": question,
                 "search_question": out["question"], "history_turns": len(req.history),
                 "model_answer": result["model_answer"], "kind": result["kind"], "system": result["system"],
                 "chunks": out["search"]["chunk_keys"], **out.get("timing", {}),
                 "total_ms": round((time.perf_counter() - t0) * 1000), "truncated": out.get("truncated"),
-                "history_kept": len(history), "flags": flags, "streamed": streamed})
+                "history_kept": len(history), "flags": flags, "streamed": streamed,
+                "quick_refusal": bool(out.get("quick_refusal")),
+                "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
                         **{k: result[k] for k in ("reply", "kind", "system", "email_tips")}).model_dump()

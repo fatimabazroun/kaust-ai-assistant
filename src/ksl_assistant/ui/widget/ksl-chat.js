@@ -145,18 +145,23 @@
     return { setState: function (s) { state = s; current.setState(s); } };
   }
 
-  // ---------- design: change the look here. KAUST colours: teal #00a6aa, lime #cdce00, gold #f0b500,
-  // orange #f18f00, warm grey #80715d (KAUST Brand Style Guide). ----------
+  // ---------- design: change the look here. ----------
+  // Colours of the docs site's theme (pydata-sphinx-theme 0.25: background, surfaces, text, borders, primary teal),
+  // so the widget looks like part of docs.hpc.kaust.edu.sa in both modes; plus the KAUST logo colours (the thin
+  // line under the header: teal #00a6aa, lime #cdce00, gold #f0b500, orange #f18f00, warm grey #80715d).
   var CSS = [
     ":host{all:initial}",
-    ".root{--accent:#00a6aa;--on-accent:#062526;--gold:#f0b500;--radius:24px;--panel-w:384px;--panel-h:600px;",
-    "  --font:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}",
-    ".root[data-theme=dark]{--bg:#14181c;--surface:#1f252b;--text:#e6edf3;--muted:#9aa4ad;--border:#2c333a;",
-    "  --accent-text:#5fd4d7;--chip-border:#1f5a5c;--label:#c9b99f;--code-bg:#0b0e11;--code-text:#e6edf3;",
-    "  --shadow:0 12px 40px rgba(0,0,0,.45)}",
-    ".root[data-theme=light]{--bg:#ffffff;--surface:#f2f5f6;--text:#1f2328;--muted:#5f6b73;--border:#d9dde1;",
-    "  --accent-text:#00777a;--chip-border:#b8e3e4;--label:#80715d;--code-bg:#1f2328;--code-text:#e6edf3;",
-    "  --shadow:0 12px 40px rgba(16,24,32,.18)}",
+    ".root{--gold:#f0b500;--radius:20px;--panel-w:392px;--panel-h:620px;",
+    "  --font:-apple-system,BlinkMacSystemFont,'Segoe UI Variable Text','Segoe UI','Inter','Noto Sans','Roboto',",
+    "  'Liberation Sans',sans-serif;--mono:ui-monospace,'Cascadia Code','Source Code Pro',Menlo,Consolas,monospace}",
+    ".root[data-theme=dark]{--bg:#14181e;--surface:#222832;--surface-2:#29313d;--text:#ced6dd;--muted:#9ca4af;",
+    "  --border:#29313d;--border-strong:#48566b;--accent:#3fb1c5;--on-accent:#14181e;--accent-text:#3fb1c5;",
+    "  --accent-bg:#042c33;--label:#9ca4af;--inline-code:#f3c7ee;--code-bg:#222832;--code-text:#ced6dd;",
+    "  --shadow:0 12px 40px rgba(0,0,0,.5)}",
+    ".root[data-theme=light]{--bg:#ffffff;--surface:#f3f4f5;--surface-2:#e9ebee;--text:#222832;--muted:#48566b;",
+    "  --border:#d1d5da;--border-strong:#a8b0ba;--accent:#0a7d91;--on-accent:#ffffff;--accent-text:#0a7d91;",
+    "  --accent-bg:#d0ecf1;--label:#48566b;--inline-code:#912583;--code-bg:#f3f4f5;--code-text:#222832;",
+    "  --shadow:0 12px 40px rgba(0,0,0,.14)}",
     "*{box-sizing:border-box;font-family:var(--font)}",
     "button{font:inherit}",
     ".launcher{position:fixed;right:20px;bottom:20px;width:64px;height:64px;border:none;background:none;padding:0;",
@@ -185,32 +190,45 @@
     "  display:flex;align-items:center;justify-content:center}",
     ".icon:hover{background:var(--surface);color:var(--text)}",
     ".icon svg{width:18px;height:18px}",
-    ".strip{display:flex;height:3px;flex:none}.strip i{flex:1}",
+    ".strip{display:flex;height:3px;flex:none;position:relative;z-index:1}",
+    // the KAUST colour line glows in its own colours, and pulses while the assistant is thinking or answering
+    ".strip i{flex:1;background:currentColor;box-shadow:0 0 6px 0 currentColor,0 2px 16px 1px currentColor;",
+    "  opacity:.95;transition:opacity .3s}",
+    ".root[data-theme=light] .strip i{box-shadow:0 0 4px 0 currentColor,0 2px 10px 0 currentColor}",
+    ".root.busy .strip i{animation:glow 1.6s ease-in-out infinite}",
+    ".root.busy .strip i:nth-child(2){animation-delay:.15s}.root.busy .strip i:nth-child(3){animation-delay:.3s}",
+    ".root.busy .strip i:nth-child(4){animation-delay:.45s}.root.busy .strip i:nth-child(5){animation-delay:.6s}",
+    "@keyframes glow{0%,100%{opacity:.75;box-shadow:0 0 4px 0 currentColor,0 2px 10px 0 currentColor}",
+    "  50%{opacity:1;box-shadow:0 0 10px 1px currentColor,0 3px 26px 3px currentColor}}",
     ".msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}",
     ".row{display:flex}.row.user{justify-content:flex-end}",
-    ".bubble{max-width:88%;padding:10px 13px;border-radius:18px;line-height:1.5;overflow-wrap:anywhere}",
+    ".bubble{max-width:84%;padding:10px 13px;border-radius:18px;line-height:1.5;overflow-wrap:anywhere}",
     ".user .bubble{background:var(--accent);color:var(--on-accent);border-bottom-right-radius:6px}",
     ".bot .bubble{background:var(--surface);border-bottom-left-radius:6px}",
+    ".row.bot{gap:8px;align-items:flex-end}",
+    ".row.bot .who{width:34px;height:34px;flex:none}",
+    ".row.bot .who.still{opacity:.85}",
     ".bubble.streaming{white-space:pre-wrap}",
     ".bubble p{margin:0 0 8px}.bubble p:last-child{margin-bottom:0}",
     ".bubble ol,.bubble ul{margin:4px 0 8px;padding-left:20px}",
     ".bubble a{color:var(--accent-text)}",
-    ".bubble code{background:var(--border);border-radius:5px;padding:1px 5px;font-family:var(--mono);font-size:12.5px}",
+    ".bubble code{color:var(--inline-code);border-radius:5px;padding:1px 4px;font-family:var(--mono);font-size:12.5px}",
     ".code{position:relative;margin:8px 0}",
-    ".code pre{background:var(--code-bg);color:var(--code-text);padding:12px;border-radius:12px;overflow-x:auto;margin:0}",
+    ".code pre{background:var(--code-bg);color:var(--code-text);border:1px solid var(--border-strong);padding:12px;",
+    "  border-radius:10px;overflow-x:auto;margin:0}",
     ".code pre code{background:none;color:inherit;padding:0}",
     ".draft pre{white-space:pre-wrap}",
-    ".copy{position:absolute;top:7px;right:7px;font-size:11px;border:1px solid #3a434b;border-radius:8px;",
-    "  padding:2px 8px;cursor:pointer;background:#1f252b;color:#e6edf3}",
+    ".copy{position:absolute;top:7px;right:7px;font-size:11px;border:1px solid var(--border-strong);border-radius:8px;",
+    "  padding:2px 8px;cursor:pointer;background:var(--bg);color:var(--muted)}",
     ".typing{color:var(--muted)}",
     ".typing::after{content:'';display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4) infinite}",
     "@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}",
     ".label{font-size:12px;font-weight:600;color:var(--label);margin:4px 2px 0}",
     ".starters{display:flex;flex-direction:column;gap:8px}",
     ".starter{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;",
-    "  border:1px solid var(--chip-border);background:none;color:var(--accent-text);border-radius:14px;",
+    "  border:1px solid var(--border-strong);background:none;color:var(--accent-text);border-radius:12px;",
     "  padding:10px 12px;cursor:pointer;font-size:13.5px}",
-    ".starter:hover{background:var(--surface)}",
+    ".starter:hover{background:var(--accent-bg);border-color:var(--accent)}",
     ".starter svg{width:16px;height:16px;flex:none}",
     ".cards{display:flex;flex-direction:column;gap:6px;margin-top:10px}",
     ".card{display:flex;gap:10px;align-items:flex-start;text-decoration:none;color:var(--text);background:var(--bg);",
@@ -220,7 +238,7 @@
     ".card svg{width:16px;height:16px;flex:none;margin-top:1px;color:var(--accent-text)}",
     ".card .t{font-weight:600}.card .s{color:var(--muted)}",
     ".tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px;",
-    "  border:1px solid var(--chip-border);color:var(--accent-text);font-weight:500}",
+    "  border:1px solid var(--border-strong);color:var(--accent-text);font-weight:500}",
     ".nudge .bubble{border:1px dashed var(--border);background:none;color:var(--muted)}",
     ".draft-btn{margin-top:10px;border:1px solid var(--accent);background:none;color:var(--accent-text);",
     "  border-radius:12px;padding:7px 12px;cursor:pointer;font-size:13px}",
@@ -230,7 +248,7 @@
     "  padding:7px 9px;font-size:13px;background:var(--bg);color:var(--text)}",
     ".form .go,.mail{align-self:flex-start;border:none;background:var(--accent);color:var(--on-accent);",
     "  border-radius:12px;padding:8px 13px;cursor:pointer;font-weight:600;text-decoration:none;display:inline-block}",
-    ".foot{display:flex;align-items:flex-end;gap:8px;margin:0 12px;padding:6px 6px 6px 14px;",
+    ".foot{display:flex;align-items:flex-end;gap:8px;margin:0 12px 12px;padding:6px 6px 6px 14px;",
     "  border:1px solid var(--border);border-radius:20px;background:var(--surface)}",
     ".foot:focus-within{border-color:var(--accent)}",
     ".foot textarea{flex:1;resize:none;border:none;outline:none;background:none;color:var(--text);font-size:14px;",
@@ -243,7 +261,7 @@
     ".note{font-size:11px;color:var(--muted);text-align:center;padding:8px 12px 10px}",
     "@media (max-width:480px){.panel{right:8px;left:8px;width:auto;bottom:88px;height:calc(100vh - 104px)}",
     "  .teaser{display:none}}",
-    "@media (prefers-reduced-motion:reduce){.panel,.teaser{transition:none}.typing::after{animation:none;content:'...'}}"
+    "@media (prefers-reduced-motion:reduce){.panel,.teaser{transition:none}.root.busy .strip i{animation:none}.typing::after{animation:none;content:'...'}}"
   ].join("\n");
 
   var ICON = {
@@ -277,8 +295,15 @@
     shadow.appendChild(style);
     var root = document.createElement("div");
     root.className = "root";
-    var theme = get("localStorage", THEME_KEY) || (opts.theme === "light" ? "light" : "dark");
-    root.setAttribute("data-theme", theme);
+    // Light or dark: the visitor's own choice (the switch in the header), otherwise the docs site's current mode
+    // (pydata-sphinx-theme sets <html data-theme="dark|light">, and the widget follows when it changes), otherwise
+    // opts.theme, otherwise dark.
+    function siteTheme() {
+      var t = document.documentElement.getAttribute("data-theme");
+      return t === "dark" || t === "light" ? t : null;
+    }
+    var chosen = get("localStorage", THEME_KEY);
+    root.setAttribute("data-theme", chosen || siteTheme() || (opts.theme === "light" ? "light" : "dark"));
     shadow.appendChild(root);
     root.innerHTML =
       '<button class="launcher" type="button" aria-label="Open the ' + NAME + ' chat" aria-expanded="false"></button>' +
@@ -286,28 +311,33 @@
       '<button class="tclose" type="button" aria-label="Hide this message">&times;</button></div>' +
       '<section class="panel" role="dialog" aria-label="' + NAME + '" aria-hidden="true">' +
       '  <div class="head"><div class="face"></div>' +
-      '    <div><div class="title">' + NAME + '</div><div class="sub">From the KSL documentation</div></div>' +
+      '    <div><div class="title">' + NAME + '</div></div>' +
       '    <div class="actions">' +
       '      <button class="icon theme" type="button"></button>' +
       '      <button class="icon new" type="button" aria-label="Start a new chat" title="New chat">' + ICON.restart + '</button>' +
       '      <button class="icon close" type="button" aria-label="Close and end the chat" title="Close">' + ICON.close + '</button>' +
       '    </div></div>' +
-      '  <div class="strip" aria-hidden="true"><i style="background:#00a6aa"></i><i style="background:#cdce00"></i>' +
-      '<i style="background:#f0b500"></i><i style="background:#f18f00"></i><i style="background:#80715d"></i></div>' +
+      '  <div class="strip" aria-hidden="true"><i style="color:#00a6aa"></i><i style="color:#cdce00"></i>' +
+      '<i style="color:#f0b500"></i><i style="color:#f18f00"></i><i style="color:#80715d"></i></div>' +
       '  <div class="msgs" aria-live="polite"></div>' +
       '  <div class="foot"><textarea rows="1" placeholder="Ask about Ibex or Shaheen III" aria-label="Your question"></textarea>' +
       '  <button class="send" type="button" aria-label="Send">' + ICON.up + '</button></div>' +
-      '  <div class="note">Answers can be wrong. Check the linked pages before running commands.</div>' +
       "</section>";
 
     var $ = function (sel) { return root.querySelector(sel); };
     var launcher = $(".launcher"), panel = $(".panel"), msgs = $(".msgs"), input = $("textarea"), send = $(".send");
     var teaser = $(".teaser"), themeBtn = $(".theme");
-    var faces = [makeAvatar(launcher, 64), makeAvatar($(".head .face"), 40)];
+    var launcherFace = makeAvatar(launcher, 64);
+    makeAvatar($(".head .face"), 40);              // the header face stays calm; the live one is next to the answer
+    var liveFace = null, liveWho = null;
     var history = load();
     var busy = false, faqPromise = null, timers = [], doneTimer = null;
 
-    function setFace(s) { faces.forEach(function (f) { f.setState(s); }); }
+    function setFace(s) {
+      launcherFace.setState(s);
+      if (liveFace) liveFace.setState(s);
+      root.classList.toggle("busy", s === "thinking" || s === "replying");   // the colour line pulses
+    }
     function load() { try { return JSON.parse(get("sessionStorage", STORE_KEY) || "[]"); } catch (e) { return []; } }
     function save() { put("sessionStorage", STORE_KEY, JSON.stringify(history.slice(-40))); }
     function scroll() { msgs.scrollTop = msgs.scrollHeight; }
@@ -319,6 +349,11 @@
       themeBtn.innerHTML = dark ? ICON.sun : ICON.moon;
       themeBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
       themeBtn.title = dark ? "Light mode" : "Dark mode";
+    }
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        if (!get("localStorage", THEME_KEY) && siteTheme()) { root.setAttribute("data-theme", siteTheme()); showTheme(); }
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     }
     themeBtn.addEventListener("click", function () {
       var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -339,9 +374,25 @@
         });
       });
     }
-    function addRow(role, html, extraClass) {
+    function stillFace(who) { who.classList.add("still"); builtinAvatar(who); }
+    function addRow(role, html, extraClass, live) {
       var row = document.createElement("div");
       row.className = "row " + role + (extraClass ? " " + extraClass : "");
+      if (role === "bot") {
+        // The assistant's face beside its reply: animated (BoopFace) next to the answer being written,
+        // a still face next to earlier replies.
+        var who = document.createElement("div");
+        who.className = "who";
+        who.setAttribute("aria-hidden", "true");
+        row.appendChild(who);
+        if (live) {
+          if (liveWho) stillFace(liveWho);            // the previous answer's face becomes still
+          liveWho = who;
+          liveFace = makeAvatar(who, 34);
+        } else {
+          stillFace(who);
+        }
+      }
       var b = document.createElement("div");
       b.className = "bubble";
       b.innerHTML = html;
@@ -439,6 +490,7 @@
     }
     function endChat() {
       clearTimers();
+      liveFace = null; liveWho = null;
       history = [];
       drop("sessionStorage", STORE_KEY);
       msgs.innerHTML = "";
@@ -551,7 +603,7 @@
       clearTimers();
       root.querySelectorAll(".starters, .nudge").forEach(function (el) { el.remove(); });
       addRow("user", esc(text));
-      var bubble = addRow("bot", '<span class="typing">Searching the documentation</span>');
+      var bubble = addRow("bot", '<span class="typing">Searching the documentation</span>', "", true);
       setFace("thinking");
       var body = JSON.stringify({ message: text, history: history.slice(-20).map(function (t) {
         return t.role === "user" ? { role: "user", content: t.content } : { role: "assistant", content: t.content, sig: t.sig || "" };

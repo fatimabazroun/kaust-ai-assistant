@@ -25,8 +25,8 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .postprocess import strip_app_parts
 from ..api.security import neutralize
+from .postprocess import REFUSAL, strip_app_parts
 
 PROMPT_TURNS = 3          # earlier user/assistant exchanges shown to the model
 REWRITE_PROMPT = (
@@ -43,6 +43,7 @@ class State(TypedDict, total=False):
     search: dict            # chunk keys, systems, the documentation block, timing
     answer: str             # the model's answer
     truncated: bool
+    quick_refusal: bool     # refused before the model (nothing related in the docs)
     timing: dict
 
 
@@ -80,7 +81,21 @@ def build_graph(engine):
         msgs.append({"role": "user", "content": state["search"]["user_message"]})
         return msgs
 
+    def quick_refusal(state: State) -> bool:
+        """No chunk is about the question at all: refuse at once, without the answer model (fast, and does not
+        depend on the model). Off unless refuse_below is set (calibrated on real and off-topic questions)."""
+        hits = state["search"].get("hits")
+        if hits is None:                       # a search that does not report its chunks: never refuse here
+            return False
+        if not hits:
+            return True
+        limit = getattr(engine, "refuse_below", None)
+        return limit is not None and max(h.get("score", 1.0) for h in hits) < limit
+
     def answer(state: State) -> State:
+        if quick_refusal(state):
+            return {"answer": REFUSAL, "truncated": False, "quick_refusal": True,
+                    "timing": {**state.get("timing", {}), "generation_ms": 0}}
         out = engine.generate(messages(state))
         return {"answer": out["text"], "truncated": out["truncated"],
                 "timing": {**state.get("timing", {}), "generation_ms": out["ms"]}}
@@ -114,9 +129,13 @@ def build_graph(engine):
             yield "stage", "answering"
             t0 = time.perf_counter()
             parts = []
-            for piece in engine.generate_stream(messages(state), stop=stop):
-                parts.append(piece)
-                yield "delta", piece
+            if quick_refusal(state):
+                state["quick_refusal"] = True
+                parts.append(REFUSAL)
+            else:
+                for piece in engine.generate_stream(messages(state), stop=stop):
+                    parts.append(piece)
+                    yield "delta", piece
             state["answer"] = "".join(parts).strip()
             state["truncated"] = False
             state["timing"] = {**state.get("timing", {}), "generation_ms": round((time.perf_counter() - t0) * 1000)}
