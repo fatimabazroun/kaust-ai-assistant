@@ -52,9 +52,11 @@ lives in the visitor's browser tab and is deleted when they close it, or after a
 documentation. Please contact help@hpc.kaust.edu.sa and the team can help.", then what to put in a helpdesk email,
 then "Anything else you need help with?". The widget offers to draft the email (the visitor sends it from their own
 email app; the assistant never sends email). Questions with nothing related in the docs at all can be refused before
-the model runs (the **quick refusal**, about 1 s instead of ~7 s): it is off until its level is measured with
-`python -m ksl_assistant.evaluation.refusal_threshold` (or `CALIBRATE=1` in the Ibex job), which picks a level well
-below every real question's best search score and reports how many off-topic questions it catches.
+the model runs (the **quick refusal**, about 1 s instead of ~7 s). Its level, `search.refuse_below: 0.3`, was measured
+on Ibex on 14 Dec 2026 with `python -m ksl_assistant.evaluation.refusal_threshold`: the lowest best-score of the 334
+real questions was 0.62 (median 0.998), off-topic questions had a median of 0.15; at 0.3 no real question is refused
+and 27 of the 40 off-topic questions are refused at once (the other 13 are still refused by the model). Measure it
+again after large docs changes (`CALIBRATE=1` in the Ibex job).
 
 **"Still stuck?"** Normal answers get the helpdesk line from the 3rd question of a chat on (by then the visitor may be
 stuck); partial answers always get it; refusals already name the helpdesk.

@@ -12,6 +12,8 @@
 #     export SINGULARITY_TMPDIR=/ibex/user/$USER/tmp SINGULARITY_CACHEDIR=/ibex/user/$USER/singularity_cache
 #     singularity pull /ibex/user/$USER/containers/vllm-openai.sif docker://vllm/vllm-openai:latest
 #   (note the version it pulled: singularity exec /ibex/user/$USER/containers/vllm-openai.sif vllm --version)
+#   Or a vLLM venv instead of the container: VLLM_VENV=/ibex/user/$USER/venvs/vllm-cu12 (made with python/3.12.1).
+#   The A100 driver supports CUDA 12.8: newer vLLM images (CUDA 13) stop with "NVIDIA driver ... too old".
 # When the job is running, the log (logs/slurm/ksl-serve-<job>.out) prints the exact ssh command and link.
 #
 # Default search index: the one the automatic update built and checked (alias ksl_docs). Uses the existing deepeval
@@ -21,7 +23,7 @@
 #SBATCH --gpus=1
 #SBATCH --constraint=a100
 #SBATCH --exclude=gpu203-02-r
-#SBATCH --mem=128G
+#SBATCH --mem=110G
 #SBATCH --cpus-per-task=8
 #SBATCH --output=logs/slurm/%x-%j.out
 #SBATCH --error=logs/slurm/%x-%j.err
@@ -70,13 +72,21 @@ fi
 
 VPID=""
 if [ "$BACKEND" = "vllm" ]; then
-    [ -f "$VLLM_SIF" ] || { echo "ERROR: no vLLM container at $VLLM_SIF (see the pull command at the top)"; exit 1; }
     VPORT=$(free_port)
-    echo "Starting vLLM (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
-    HF_HUB_OFFLINE=1 singularity exec --nv -B /ibex/user:/ibex/user --env HF_HOME="$HF_HOME" "$VLLM_SIF" \
-        vllm serve "${KSL_MODEL:-Qwen/Qwen3.8-27B}" --served-model-name qwen3.8-27b --host 127.0.0.1 --port "$VPORT" \
-        --max-model-len 16384 --gpu-memory-utilization "$VLLM_GPU_UTIL" --generation-config vllm \
-        > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
+    VLLM_ARGS=(serve "${KSL_MODEL:-Qwen/Qwen3.8-27B}" --served-model-name qwen3.8-27b --host 127.0.0.1 --port "$VPORT"
+               --max-model-len 16384 --gpu-memory-utilization "$VLLM_GPU_UTIL" --generation-config vllm)
+    if [ -n "${VLLM_VENV:-}" ]; then
+        [ -x "$VLLM_VENV/bin/vllm" ] || { echo "ERROR: no vllm in $VLLM_VENV"; exit 1; }
+        echo "Starting vLLM from $VLLM_VENV (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
+        # its own Python (3.12) in a subshell, so the chatbot keeps the deepeval environment
+        ( module load python/3.12.1 >/dev/null 2>&1; unset PYTHONPATH; source "$VLLM_VENV/bin/activate"
+          vllm --version; HF_HUB_OFFLINE=1 exec vllm "${VLLM_ARGS[@]}" ) > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
+    else
+        [ -f "$VLLM_SIF" ] || { echo "ERROR: no vLLM container at $VLLM_SIF (see the pull command at the top)"; exit 1; }
+        echo "Starting vLLM from $VLLM_SIF (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
+        HF_HUB_OFFLINE=1 singularity exec --nv -B /ibex/user:/ibex/user --env HF_HOME="$HF_HOME" "$VLLM_SIF" \
+            vllm "${VLLM_ARGS[@]}" > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
+    fi
     VPID=$!
     for i in $(seq 1 120); do
         curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null 2>&1 && break
@@ -84,7 +94,7 @@ if [ "$BACKEND" = "vllm" ]; then
         sleep 10
     done
     curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null || { echo "ERROR: vLLM did not start in 20 min"; exit 1; }
-    echo "vLLM $(singularity exec "$VLLM_SIF" vllm --version 2>/dev/null) is up | $(date)"
+    echo "vLLM $(head -1 "logs/slurm/vllm-$SLURM_JOB_ID.log" | grep -oE '^[0-9][0-9.]*' || echo) is up | $(date)"
     export KSL_BACKEND=vllm KSL_VLLM_URL="http://127.0.0.1:$VPORT/v1" KSL_VLLM_MODEL=qwen3.8-27b
 fi
 
