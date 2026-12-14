@@ -94,10 +94,17 @@ elif [ "$PHASE" = "judge" ]; then
     export OLLAMA_MODELS=${OLLAMA_MODELS:-/ibex/user/$USER/ollama_models_scratch}
     OPORT=$(free_port)
     export OLLAMA_HOST=127.0.0.1:$OPORT
-    singularity exec --nv -B /ibex/user:/ibex/user "$OLLAMA_SIF" ollama serve > "logs/slurm/ollama-$SLURM_JOB_ID.log" 2>&1 &
+    # --env: the container sets its own OLLAMA_HOST (0.0.0.0:11434), which would win over ours
+    singularity exec --nv -B /ibex/user:/ibex/user --env OLLAMA_HOST="$OLLAMA_HOST" --env OLLAMA_MODELS="$OLLAMA_MODELS" \
+        "$OLLAMA_SIF" ollama serve > "logs/slurm/ollama-$SLURM_JOB_ID.log" 2>&1 &
     PIDS+=($!)
     for i in $(seq 1 60); do curl -fs "http://$OLLAMA_HOST/api/tags" >/dev/null && break; sleep 2; done
-    echo "Ollama up at $OLLAMA_HOST | $(date)"
+    curl -fs "http://$OLLAMA_HOST/api/tags" >/dev/null \
+        || { echo "ERROR: Ollama is not answering at $OLLAMA_HOST; see logs/slurm/ollama-$SLURM_JOB_ID.log"; exit 1; }
+    for m in llama3.1:70b llama3.3:70b; do
+        curl -fs "http://$OLLAMA_HOST/api/tags" | grep -q "\"$m\"" || { echo "ERROR: judge model $m not found in $OLLAMA_MODELS"; exit 1; }
+    done
+    echo "Ollama up at $OLLAMA_HOST with both judge models | $(date)"
 
     for item in $RUNS; do
         run=${item%%:*}; dir=results/benchmark/$run
