@@ -76,6 +76,13 @@ if [ "$BACKEND" = "vllm" ]; then
     VLLM_ARGS=(serve "${KSL_MODEL:-Qwen/Qwen3.8-27B}" --served-model-name qwen3.8-27b --host 127.0.0.1 --port "$VPORT"
                --max-model-len 16384 --gpu-memory-utilization "$VLLM_GPU_UTIL" --generation-config vllm
                --max-num-seqs "${VLLM_MAX_SEQS:-16}")   # conversations at once; the default 256 does not fit
+    # Ibex compute nodes have no CUDA 12.8+ compiler (nvcc), so nothing may be compiled on the fly:
+    # eager mode (no CUDA-graph capture / torch.compile) and no FlashInfer JIT kernels. VLLM_EAGER=0 turns this off
+    # on a machine with nvcc (faster).
+    if [ "${VLLM_EAGER:-1}" = "1" ]; then
+        VLLM_ARGS+=(--enforce-eager)
+        export VLLM_USE_FLASHINFER_SAMPLER=0 VLLM_ATTENTION_BACKEND=${VLLM_ATTENTION_BACKEND:-FLASH_ATTN}
+    fi
     if [ -n "${VLLM_VENV:-}" ]; then
         [ -x "$VLLM_VENV/bin/vllm" ] || { echo "ERROR: no vllm in $VLLM_VENV"; exit 1; }
         echo "Starting vLLM from $VLLM_VENV (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
