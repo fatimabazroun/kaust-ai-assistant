@@ -1,6 +1,12 @@
 # Large or generated files: never committed
 data/*
 !data/.gitkeep
+!data/check/
+data/check/*
+!data/check/*.jsonl
+!data/faq/
+data/faq/*
+!data/faq/.gitkeep
 models/*
 !models/.gitkeep
 logs/*

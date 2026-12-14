@@ -1,0 +1,84 @@
+#!/bin/bash
+# The full chatbot on an Ibex GPU (Qdrant + search + Qwen3.8-27B), kept running so you can open it in your browser
+# from your laptop through an SSH tunnel. For trying it out and showing it; not the deployment (docs/deploy.md).
+# Submit from the repo root:
+#   sbatch --mail-type=BEGIN,END,FAIL --mail-user=YOUR_KAUST_EMAIL scripts/slurm/serve_chatbot.sbatch
+#   Options (--export=ALL,...): HOURS=2 (how long it stays up), QDRANT_DATA, KSL_COLLECTION, VENV.
+# When the job is running, the log (logs/slurm/ksl-serve-<job>.out) prints the exact ssh command and link.
+#
+# Default search index: the one the automatic update built and checked (alias ksl_docs). Uses the existing deepeval
+# venv (it has torch, transformers, the search libraries, fastapi, uvicorn and langgraph) with this repo's src/.
+#SBATCH --job-name=ksl-serve
+#SBATCH --time=04:00:00
+#SBATCH --gpus=1
+#SBATCH --constraint=a100
+#SBATCH --exclude=gpu203-02-r
+#SBATCH --mem=128G
+#SBATCH --cpus-per-task=8
+#SBATCH --output=logs/slurm/%x-%j.out
+#SBATCH --error=logs/slurm/%x-%j.err
+
+set -euo pipefail
+mkdir -p logs/slurm logs/chatbot
+HOURS=${HOURS:-3}
+VENV=${VENV:-/ibex/user/$USER/venvs/deepeval}
+QDRANT_SIF=${QDRANT_SIF:-/ibex/user/$USER/containers/qdrant-v1.19.1.sif}
+QDRANT_DATA=${QDRANT_DATA:-/ibex/user/$USER/qdrant_storage/index_update/ksl_docs}
+export KSL_COLLECTION=${KSL_COLLECTION:-ksl_docs}
+export HF_HOME=${HF_HOME:-/ibex/user/$USER/hf_cache}
+export FASTEMBED_CACHE=${FASTEMBED_CACHE:-/ibex/user/$USER/cache/fastembed}
+export KSL_LOG_DIR=logs/chatbot
+export KSL_HISTORY_SECRET=${KSL_HISTORY_SECRET:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}
+
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1]); s.close()'; }
+
+module load singularity
+module load python/3.11.0 >/dev/null 2>&1
+unset PYTHONPATH                       # Ibex's python module points PYTHONPATH at its own packages
+source "$VENV/bin/activate"
+export PYTHONPATH=$PWD/src             # this repo's code, without installing it
+python3 -c "import fastapi, uvicorn, langgraph, yaml, qdrant_client" \
+    || { echo "ERROR: $VENV is missing fastapi/uvicorn/langgraph/pyyaml/qdrant-client"; exit 1; }
+
+# Qdrant with the docs index (its own port, so it never clashes with another job on the node)
+[ -d "$QDRANT_DATA" ] || { echo "ERROR: no Qdrant data at $QDRANT_DATA"; exit 1; }
+QPORT=$(free_port); GPORT=$(free_port)
+singularity run --pwd /qdrant --writable-tmpfs --env QDRANT__TELEMETRY_DISABLED=true \
+    --env QDRANT__SERVICE__HTTP_PORT=$QPORT --env QDRANT__SERVICE__GRPC_PORT=$GPORT \
+    -B "$QDRANT_DATA:/qdrant/storage" "$QDRANT_SIF" > "logs/slurm/qdrant-$SLURM_JOB_ID.log" 2>&1 &
+QPID=$!
+for i in $(seq 1 60); do curl -fs "http://127.0.0.1:$QPORT/healthz" >/dev/null && break; sleep 2; done
+export QDRANT_URL=http://127.0.0.1:$QPORT
+
+# The chatbot; the demo page is served by the chatbot itself, so the browser talks to one address only
+PORT=$(free_port)
+NODE=$(hostname -s)
+export KSL_ALLOWED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
+python3 -m ksl_assistant.api --host 0.0.0.0 --port "$PORT" > "logs/slurm/ksl-api-$SLURM_JOB_ID.log" 2>&1 &
+APID=$!
+trap 'kill $APID $QPID 2>/dev/null || true' EXIT
+
+echo "Loading the models (a few minutes) ... | $(date) | $NODE"
+for i in $(seq 1 180); do
+    if curl -fs "http://127.0.0.1:$PORT/health" | grep -q '"status":"ok"'; then break; fi
+    if ! kill -0 $APID 2>/dev/null; then echo "ERROR: the service stopped; see logs/slurm/ksl-api-$SLURM_JOB_ID.log"; exit 1; fi
+    sleep 10
+done
+curl -fs "http://127.0.0.1:$PORT/health"; echo
+cat <<MSG
+
+==================================================================================================
+The chatbot is running on $NODE, port $PORT, until about $(date -d "+$HOURS hours" +%H:%M).
+
+1. On your Mac, open a new terminal and run (keep it open):
+
+     ssh -N -L 8000:$NODE:$PORT $USER@ilogin.ibex.kaust.edu.sa
+
+2. In your browser open:   http://localhost:8000/widget/demo.html
+
+Stop it early:  scancel $SLURM_JOB_ID
+Questions and answers are logged to logs/chatbot/ (as in production).
+==================================================================================================
+MSG
+sleep "$((HOURS * 3600))"
+echo "Time is up: $(date)"

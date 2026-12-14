@@ -1,0 +1,16 @@
+# Only code, configs and the check questions go into the image; data, models and logs are mounted.
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+data/*
+!data/check
+models
+logs
+notebooks
+mlruns
+docker/.env
+.env

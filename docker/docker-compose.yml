@@ -1,0 +1,84 @@
+# KSL Assistant on one GPU server: Qdrant (the search database) + the chatbot + the docs indexer.
+#   cd docker && cp ../.env.example .env   (fill it in)
+#   docker compose build
+#   docker compose run --rm indexer                 # first time: build the search index from the docs
+#   docker compose up -d qdrant chatbot             # start the service
+#   docker compose logs -f chatbot                  # ready when /health says "ok" (a few minutes)
+# Optional vLLM server (faster, several users at once):  docker compose --profile vllm up -d
+# Full steps: docs/deploy.md
+
+name: ksl-assistant
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.19.1                   # the version every experiment used
+    restart: unless-stopped
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # no ports published: only the chatbot and the indexer reach it, on the compose network
+
+  chatbot:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    image: ksl-assistant:latest
+    restart: unless-stopped
+    depends_on: [qdrant]
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      KSL_COLLECTION: ksl_docs                     # the alias the indexer moves after each checked update
+    volumes:
+      - hf_cache:/cache/hf
+      - fastembed_cache:/cache/fastembed
+      - ../data/faq:/app/data/faq                  # the approved "Popular this month" list (faq.json)
+      - ../logs:/app/logs
+    ports:
+      - "127.0.0.1:8000:8000"                      # only the server's own reverse proxy (HTTPS) reaches it
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+  indexer:                                         # runs once per docs update, then exits
+    image: ksl-assistant:latest
+    profiles: [tools]
+    depends_on: [qdrant]
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      PYTHONUSERBASE: /cache/pydeps                # the docs' own Sphinx extensions, installed once and kept
+    entrypoint: ["bash", "scripts/docker/index_docs.sh"]
+    volumes:
+      - ${DOCS_PATH:?set DOCS_PATH in .env to the docs repository on this server}:/docs:ro
+      - hf_cache:/cache/hf
+      - fastembed_cache:/cache/fastembed
+      - pydeps:/cache/pydeps
+      - ../data/chunks:/app/data/chunks
+      - ../logs:/app/logs
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+  vllm:                                            # optional: KSL_BACKEND=vllm in .env uses it
+    image: vllm/vllm-openai:${VLLM_VERSION:?pin the vLLM version in .env}
+    profiles: [vllm]
+    restart: unless-stopped
+    env_file: .env
+    command: ["--model", "Qwen/Qwen3.8-27B", "--served-model-name", "qwen3.8-27b", "--max-model-len", "16384",
+              "--gpu-memory-utilization", "0.60", "--port", "8001"]
+    environment:
+      HF_HOME: /cache/hf
+    volumes:
+      - hf_cache:/cache/hf
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+volumes:
+  qdrant_data:
+  hf_cache:
+  fastembed_cache:
+  pydeps:

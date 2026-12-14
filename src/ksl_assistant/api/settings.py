@@ -1,0 +1,102 @@
+"""The chatbot's settings: configs/assistant.yaml, with any environment variable named there taking priority
+(so Docker, Slurm and a laptop run the same code without editing files). The signing key comes only from the
+environment (KSL_HISTORY_SECRET).
+
+Paths are relative to KSL_HOME (default: the current folder, the repo root).
+Libraries: os, dataclasses, pathlib (built in); pyyaml.
+"""
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+HOME = Path(os.environ.get("KSL_HOME", ".")).resolve()
+
+
+def _config() -> dict:
+    path = Path(os.environ.get("KSL_CONFIG", HOME / "configs" / "assistant.yaml"))
+    if not path.is_file():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def _path(p) -> Path:
+    p = Path(p)
+    return p if p.is_absolute() else HOME / p
+
+
+def _list(v) -> list:
+    return [x.strip() for x in str(v).split(",") if x.strip()]
+
+
+@dataclass
+class Settings:
+    qdrant_url: str = "http://127.0.0.1:6333"
+    collection: str = "ksl_docs"
+    top_k: int = 5
+    candidates: int = 50
+    backend: str = "hf"
+    model: str = "Qwen/Qwen3.8-27B"
+    model_revision: str = "main"
+    adapter: str = ""
+    max_new_tokens: int = 1024
+    vllm_url: str = "http://127.0.0.1:8001/v1"
+    vllm_model: str = "qwen3.8-27b"
+    allowed_origins: list = field(default_factory=lambda: ["https://docs.hpc.kaust.edu.sa"])
+    rate_limit_per_min: int = 10
+    max_question_chars: int = 2000
+    max_history_turns: int = 20
+    max_history_chars: int = 12000
+    max_body_bytes: int = 65536
+    max_waiting: int = 8
+    log_dir: Path = field(default_factory=lambda: _path("logs/chatbot"))
+    log_retention_days: int = 90
+    faq_file: Path = field(default_factory=lambda: _path("data/faq/faq.json"))
+    link_allow: list = field(default_factory=lambda: ["kaust.edu.sa", "github.com/kaust-rccl"])
+    trust_proxy: bool = False
+    history_secret: str = ""
+
+    @property
+    def fake_engine(self) -> bool:
+        return self.backend == "fake"
+
+    @classmethod
+    def load(cls):
+        cfg = _config()
+        s, m, v = cfg.get("search", {}), cfg.get("model", {}), cfg.get("service", {})
+        env = os.environ.get
+
+        def pick(var, section, key, default):
+            return env(var) if env(var) is not None else section.get(key, default)
+
+        backend = pick("KSL_BACKEND", m, "backend", "hf")
+        if env("KSL_FAKE_ENGINE") == "1":            # the old switch still works for tests
+            backend = "fake"
+        return cls(
+            qdrant_url=pick("QDRANT_URL", s, "qdrant_url", cls.qdrant_url),
+            collection=pick("KSL_COLLECTION", s, "collection", cls.collection),
+            top_k=int(pick("KSL_TOP_K", s, "top_k", cls.top_k)),
+            candidates=int(pick("KSL_CANDIDATES", s, "candidates", cls.candidates)),
+            backend=backend,
+            model=pick("KSL_MODEL", m, "name", cls.model),
+            model_revision=pick("KSL_MODEL_REVISION", m, "revision", cls.model_revision),
+            adapter=pick("KSL_ADAPTER", m, "adapter", cls.adapter) or "",
+            max_new_tokens=int(pick("KSL_MAX_NEW_TOKENS", m, "max_new_tokens", cls.max_new_tokens)),
+            vllm_url=pick("KSL_VLLM_URL", m, "vllm_url", cls.vllm_url),
+            vllm_model=pick("KSL_VLLM_MODEL", m, "vllm_model", cls.vllm_model),
+            allowed_origins=_list(pick("KSL_ALLOWED_ORIGINS", v, "allowed_origins", "https://docs.hpc.kaust.edu.sa")),
+            rate_limit_per_min=int(pick("KSL_RATE_LIMIT_PER_MIN", v, "rate_limit_per_min", 10)),
+            max_question_chars=int(pick("KSL_MAX_QUESTION_CHARS", v, "max_question_chars", 2000)),
+            max_history_turns=int(pick("KSL_MAX_HISTORY_TURNS", v, "max_history_turns", 20)),
+            max_history_chars=int(pick("KSL_MAX_HISTORY_CHARS", v, "max_history_chars", 12000)),
+            max_body_bytes=int(pick("KSL_MAX_BODY_BYTES", v, "max_body_bytes", 65536)),
+            max_waiting=int(pick("KSL_MAX_WAITING", v, "max_waiting", 8)),
+            log_dir=_path(pick("KSL_LOG_DIR", v, "log_dir", "logs/chatbot")),
+            log_retention_days=int(pick("KSL_LOG_RETENTION_DAYS", v, "log_retention_days", 90)),
+            faq_file=_path(pick("KSL_FAQ_FILE", v, "faq_file", "data/faq/faq.json")),
+            link_allow=_list(pick("KSL_LINK_ALLOW", v, "link_allow", "kaust.edu.sa,github.com/kaust-rccl")),
+            trust_proxy=str(pick("KSL_TRUST_PROXY", v, "trust_proxy", False)).lower() in ("1", "true", "yes"),
+            history_secret=env("KSL_HISTORY_SECRET", ""),
+        )

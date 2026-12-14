@@ -1,0 +1,353 @@
+"""The web service: what the docs-site widget (and anything else) talks to.
+
+  GET  /health  -> is it up, which model is loaded (for whoever hosts it, and for monitoring)
+  POST /chat    -> {"message": "...", "history": [{"role": "user"|"assistant", "content": "..."}]}
+                   returns the reply as the user sees it, plus its kind, system, sources and email tips
+  POST /chat/stream -> the same request; the reply arrives as server-sent events while the model writes it:
+                   stage (searching / answering), delta (a piece of raw text), done (the same JSON as /chat), error
+  GET  /faq     -> the KSL-approved "Popular this month" questions (faq.py), or none
+  POST /email-draft -> {"history": [...], "system", "where", "job_id", "error", "modules", "tried"}
+                   returns a helpdesk email draft and a mailto: link (email_draft.py); nothing is sent
+
+Deployment basics built in: only the docs site may call it from a browser (CORS, KSL_ALLOWED_ORIGINS); a limit of
+KSL_RATE_LIMIT_PER_MIN questions per minute per visitor; question length and history limits; every question and
+reply is written to a daily log file (KSL_LOG_DIR) so KSL can review the answers; errors return a clear message
+instead of crashing the service.
+
+Run (from the repo root):  python -m ksl_assistant.api --port 8000   (or: uvicorn ksl_assistant.api.app:app)
+Settings: configs/assistant.yaml + environment variables (settings.py). The flow: rag/graph.py.
+Libraries: fastapi (web framework), pydantic (checks the request and reply format), uvicorn (runs it);
+collections, datetime, json, logging, time (built in).
+"""
+import collections
+import datetime
+import json
+import logging
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from ..rag.postprocess import REFUSAL, finish
+from .email_draft import draft
+from .faq import load_faq
+from .security import Signer, leaks_prompt, neutralize, redact, safe_links
+from .settings import Settings
+
+log = logging.getLogger("ksl-chatbot")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+settings = Settings.load()
+state = {"engine": None, "run": None, "error": None}
+signer = Signer(settings.history_secret)
+if not settings.history_secret:
+    log.warning("KSL_HISTORY_SECRET not set: a random key is used; chats lose earlier context after a restart")
+_queue = {"waiting": 0, "lock": threading.Lock()}
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """Load the models once, when the service starts (a few minutes on a GPU)."""
+    try:
+        from ..rag.assistant import Assistant, FakeAssistant
+        from ..rag.graph import build_graph
+        state["engine"] = FakeAssistant() if settings.fake_engine else Assistant(settings)
+        state["run"] = build_graph(state["engine"])
+        log.info("Engine ready: %s", state["engine"].description)
+    except Exception as e:                       # keep the service up so /health can report the problem
+        state["error"] = f"{type(e).__name__}: {e}"
+        log.exception("Engine failed to load")
+    settings.log_dir.mkdir(parents=True, exist_ok=True)
+    _clean_old_logs()
+    yield
+
+
+app = FastAPI(title="KSL Documentation Assistant", version="0.1.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type"])
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                               "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+}
+
+
+@app.middleware("http")
+async def limits_and_headers(request: Request, call_next):
+    """LLM10: refuse oversized requests before reading them. LLM05: safe headers on every response."""
+    size = request.headers.get("content-length")
+    if size and size.isdigit() and int(size) > settings.max_body_bytes:
+        return JSONResponse({"detail": "Request too large."}, status_code=413)
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
+# The widget files (ui/widget: ksl-chat.js, boopface-adapter.js, demo.html), served from the same host as the API
+app.mount("/widget", StaticFiles(directory=str(Path(__file__).resolve().parents[1] / "ui" / "widget")),
+          name="widget")
+
+
+class Turn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(max_length=20000)
+    sig: str = Field(default="", max_length=128)     # assistant replies carry the server's signature
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1)
+    history: list[Turn] = []
+    greet: bool = True         # add "Hi!" to the first reply; the widget sends false (it shows its own welcome)
+
+
+class EmailRequest(BaseModel):
+    history: list[Turn] = []
+    system: str = Field(default="", max_length=20)
+    where: str = Field(default="", max_length=200)       # partition or filesystem
+    job_id: str = Field(default="", max_length=50)
+    error: str = Field(default="", max_length=2000)
+    modules: str = Field(default="", max_length=500)
+    tried: str = Field(default="", max_length=1000)
+
+
+class Source(BaseModel):
+    title: str                 # the page title (from the docs), or the link text the model wrote
+    url: str
+    section: str = ""          # the section the link points to, when known
+    system: str = ""           # Ibex | Shaheen III | Shaheen III and Ibex | general, when known
+
+
+class ChatResponse(BaseModel):
+    reply: str                 # what the user sees (markdown)
+    question: str              # the standalone question that was searched (the message, or its rewrite)
+    kind: str                  # answer | partial | refusal
+    system: str                # Ibex | Shaheen III | both | general
+    sources: list[Source]
+    email_tips: list[str]
+    sig: str                   # the widget sends this back with the reply in later history
+
+
+_recent = collections.defaultdict(collections.deque)   # visitor -> times of their recent questions
+
+
+def _client_id(request: Request) -> str:
+    """The visitor's address. X-Forwarded-For is only read behind our own proxy (KSL_TRUST_PROXY=1): otherwise
+    anyone could send a different made-up address each time and escape the rate limit (LLM10)."""
+    fwd = request.headers.get("x-forwarded-for") if settings.trust_proxy else None
+    return fwd.split(",")[-1].strip() if fwd else (request.client.host if request.client else "unknown")
+
+
+def _rate_limited(who: str) -> bool:
+    now = time.time()
+    if len(_recent) > 10000:                          # forget visitors with no recent questions (bounded memory)
+        for k in [k for k, q in _recent.items() if not q or now - q[-1] > 60]:
+            del _recent[k]
+    q = _recent[who]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= settings.rate_limit_per_min:
+        return True
+    q.append(now)
+    return False
+
+
+def _write_log(entry: dict):
+    """LLM02: secrets a user pasted (passwords, tokens, keys, IP addresses) are hidden before anything is written."""
+    for k in ("question", "search_question", "model_answer"):
+        if isinstance(entry.get(k), str):
+            entry[k] = redact(entry[k])
+    path = settings.log_dir / f"chat_{datetime.date.today().isoformat()}.jsonl"
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def _clean_old_logs():
+    """LLM02: delete review logs older than KSL_LOG_RETENTION_DAYS."""
+    cutoff = datetime.date.today() - datetime.timedelta(days=settings.log_retention_days)
+    for f in settings.log_dir.glob("chat_*.jsonl"):
+        try:
+            if datetime.date.fromisoformat(f.stem[5:]) < cutoff:
+                f.unlink()
+        except ValueError:
+            pass
+
+
+def _trusted_history(turns: list) -> list:
+    """LLM01: keep only assistant replies this server signed (and the question before each), cut to a size budget,
+    with control tokens removed. A made-up "assistant" turn is dropped together with its question."""
+    out = []
+    for i, t in enumerate(turns):
+        if t.role == "assistant":
+            if signer.verify(t.content, t.sig) and out and out[-1]["role"] == "user":
+                out.append({"role": "assistant", "content": t.content})
+            elif out and out[-1]["role"] == "user":
+                out.pop()
+        elif not out or out[-1]["role"] == "assistant":
+            out.append({"role": "user", "content": neutralize(t.content)})
+    if out and out[-1]["role"] == "user":            # a question without a (signed) reply
+        out.pop()
+    total, kept = 0, []
+    for t in reversed(out):                           # newest first, within the character budget (LLM10)
+        total += len(t["content"])
+        if total > settings.max_history_chars:
+            break
+        kept.append(t)
+    kept.reverse()
+    if kept and kept[0]["role"] == "assistant":
+        kept.pop(0)
+    return kept
+
+
+@app.get("/health")
+def health():
+    eng = state["engine"]
+    return {"status": "ok" if eng else "error", "engine": eng.description if eng else None,
+            "error": state["error"]}
+
+
+def _admit(req: ChatRequest, request: Request):
+    """The checks every question goes through before the model sees it. Returns (question, trusted history)."""
+    if state["run"] is None:
+        raise HTTPException(503, "The assistant is starting or unavailable. Please try again in a few minutes.")
+    question = req.message.strip()
+    if not question:
+        raise HTTPException(422, "Please type a question.")
+    if len(question) > settings.max_question_chars:
+        raise HTTPException(422, f"Please keep the question under {settings.max_question_chars} characters.")
+    if len(req.history) > 2 * settings.max_history_turns:
+        raise HTTPException(422, "This conversation is too long. Please start a new chat.")
+    if _rate_limited(_client_id(request)):
+        raise HTTPException(429, "Too many questions in a minute. Please wait a moment and try again.")
+    return neutralize(question), _trusted_history(req.history)
+
+
+def _enter_queue():
+    with _queue["lock"]:                              # LLM10: a short queue, not an endless one
+        if _queue["waiting"] >= settings.max_waiting:
+            raise HTTPException(503, "The assistant is busy right now. Please try again in a minute.")
+        _queue["waiting"] += 1
+
+
+def _leave_queue():
+    with _queue["lock"]:
+        _queue["waiting"] -= 1
+
+
+def _source_cards(found: list, hits: list) -> list:
+    """The answer's source links with the page title, section and system of the chunk they point to (the widget's
+    source cards). A link to a page that was not among the chunks keeps the title the model wrote."""
+    by_url = {}
+    for h in hits or []:
+        url = h.get("url") or ""
+        info = {"title": h.get("page_title") or "", "section": ((h.get("sections") or [""])[0]).split(" › ")[-1],
+                "system": h.get("system") or ""}
+        by_url.setdefault(url, info)
+        by_url.setdefault(url.split("#")[0], {**info, "section": ""})
+    cards = []
+    for s in found:
+        info = by_url.get(s["url"]) or by_url.get(s["url"].split("#")[0]) or {}
+        cards.append({"title": info.get("title") or s["title"], "url": s["url"],
+                      "section": info.get("section", ""), "system": info.get("system", "")})
+    return cards
+
+
+def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: float, streamed: bool) -> dict:
+    """Safety checks on the finished answer, the app's own parts, the review log; the reply as /chat returns it."""
+    answer, flags = out["answer"], []
+    if leaks_prompt(answer, getattr(state["engine"], "system_prompt", "")):     # LLM07
+        answer, flags = REFUSAL, flags + ["prompt_leak"]
+    safe = safe_links(answer, settings.link_allow)                              # LLM05
+    if safe != answer:
+        flags.append("link_removed")
+    result = finish(safe, req.greet and not history, out["search"]["chunk_systems"], out["question"])
+    _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "question": question,
+                "search_question": out["question"], "history_turns": len(req.history),
+                "model_answer": result["model_answer"], "kind": result["kind"], "system": result["system"],
+                "chunks": out["search"]["chunk_keys"], **out.get("timing", {}),
+                "total_ms": round((time.perf_counter() - t0) * 1000), "truncated": out.get("truncated"),
+                "history_kept": len(history), "flags": flags, "streamed": streamed})
+    return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
+                        sources=_source_cards(result["sources"], out["search"].get("hits")),
+                        **{k: result[k] for k in ("reply", "kind", "system", "email_tips")}).model_dump()
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat(req: ChatRequest, request: Request):
+    question, history = _admit(req, request)
+    _enter_queue()
+    t0 = time.perf_counter()
+    try:
+        out = state["run"](question, history)
+    except Exception:
+        log.exception("Answer failed")
+        raise HTTPException(500, "Something went wrong while answering. Please try again, or contact "
+                                 "help@hpc.kaust.edu.sa.")
+    finally:
+        _leave_queue()
+    return _respond(out, req, question, history, t0, streamed=False)
+
+
+def _event(name: str, data) -> str:
+    return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.post("/chat/stream")
+def chat_stream(req: ChatRequest, request: Request):
+    """Like /chat, but the text arrives while the model writes it. The pieces are raw model text: the widget shows
+    them as plain text only. The final "done" event carries the checked reply (leak check, link allow-list, the
+    app's own parts), which replaces the streamed text; so the checks are the same as for /chat."""
+    question, history = _admit(req, request)
+    stop = threading.Event()
+
+    def events():
+        # The queue place is taken here, inside the stream, so it is always given back (a stream that never starts
+        # never takes one).
+        try:
+            _enter_queue()
+        except HTTPException as e:
+            yield _event("error", {"detail": e.detail})
+            return
+        t0 = time.perf_counter()
+        try:
+            for kind, value in state["run"].stream(question, history, stop=stop):
+                if kind == "done":
+                    yield _event("done", _respond(value, req, question, history, t0, streamed=True))
+                elif kind == "delta":
+                    yield _event("delta", {"text": value})
+                else:
+                    yield _event("stage", {"stage": value})
+        except Exception:
+            log.exception("Streamed answer failed")
+            yield _event("error", {"detail": "Something went wrong while answering. Please try again, or contact "
+                                             "help@hpc.kaust.edu.sa."})
+        finally:                                     # also when the visitor closes the chat mid-answer
+            stop.set()
+            _leave_queue()
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/faq")
+def faq():
+    """The approved "Popular this month" questions; an empty list until KSL approves a list (faq.py)."""
+    return load_faq(settings.faq_file)
+
+
+@app.post("/email-draft")
+def email_draft(req: EmailRequest, request: Request):
+    """A helpdesk email draft and a mailto: link; no model, nothing is sent."""
+    if _rate_limited(_client_id(request)):
+        raise HTTPException(429, "Too many requests in a minute. Please wait a moment and try again.")
+    details = {k: neutralize(v) for k, v in req.model_dump(exclude={"history"}).items()}
+    users = [{"role": "user", "content": neutralize(t.content)} for t in req.history if t.role == "user"]
+    return draft(users, details)      # only the user's own questions go into their email

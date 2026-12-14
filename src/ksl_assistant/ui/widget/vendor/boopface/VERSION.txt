@@ -1,0 +1,1 @@
+BoopFace v0.10.2 (MIT), commit 98de49d148efca00a6381bb652bf13e107f558b7, from https://github.com/CX-ArtLab/BoopFace. Copied here so the widget loads it from our own server (no outside CDN).

@@ -1,0 +1,106 @@
+"""The parts of a reply that the app adds around the model's answer (KSL Assistant Style Guide), so they are always
+exact: the "Hi!" on the first reply, the "Still stuck?" helpdesk line chosen by system, and the tips for writing a
+good helpdesk email. Also reads what the answer is (normal, partial, refusal), which system it is about, and its
+source links. No models here: plain text rules, so this file is fully tested without a GPU (tests/test_postprocess.py).
+
+Libraries: re (built into Python).
+"""
+import re
+
+REFUSAL = "This isn't covered in the KSL documentation. Please contact help@hpc.kaust.edu.sa and the team can help."
+IBEX_HELP = "ibex@hpc.kaust.edu.sa"
+GENERAL_HELP = "help@hpc.kaust.edu.sa"
+
+# Contact Us page guidance (docs.hpc.kaust.edu.sa/contact_us.html), shown for partial answers and refusals
+EMAIL_TIPS = [
+    "The KSL system (Ibex or Shaheen III), and the SLURM partition or filesystem involved.",
+    "What happened, with the exact error message.",
+    "The software environment: programming environment, compiler, modules, and the login node used.",
+    "The jobscript, attached if possible, and the steps to reproduce the problem.",
+    "No large files: the support team will say in the ticket how to share data.",
+]
+
+_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+_GAP = re.compile(r"(doesn't|does not|don't|do not) cover", re.I)
+
+
+def answer_kind(answer: str) -> str:
+    """refusal = the fixed sentence; partial = answers part and names what is missing; otherwise answer."""
+    a = answer.strip()
+    if a.startswith(REFUSAL[:40]):
+        return "refusal"
+    if _GAP.search(a):
+        return "partial"
+    return "answer"
+
+
+def _names(text: str):
+    t = text.lower()
+    return "ibex" in t, "shaheen" in t
+
+
+def answer_system(answer: str, chunk_systems=(), question: str = "") -> str:
+    """Which system the reply is about: "Ibex", "Shaheen III", "both" or "general". A question that names one system
+    decides it; otherwise the answer text; if that names neither, the systems of the chunks it was given."""
+    qi, qs = _names(question)
+    if qi != qs:
+        return "Ibex" if qi else "Shaheen III"
+    text = answer.lower()
+    ib, sh = "ibex" in text, "shaheen" in text
+    if not (ib or sh):
+        s = set(chunk_systems)
+        ib = "Ibex" in s
+        sh = "Shaheen III" in s
+    if ib and sh:
+        return "both"
+    if ib:
+        return "Ibex"
+    if sh:
+        return "Shaheen III"
+    return "general"
+
+
+def sources(answer: str) -> list:
+    """The links on the answer's last Source/Sources line (and the lines after it, when the model puts one link per
+    line), as [{"title", "url"}]."""
+    lines = answer.strip().splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip().lower().startswith(("source:", "sources:")):
+            found = _LINK.findall("\n".join(lines[i:]))
+            return [{"title": t, "url": u} for t, u in dict.fromkeys(found)]
+    return []
+
+
+def helpdesk_line(system: str) -> str:
+    if system == "Ibex":
+        return f"Still stuck? Contact {IBEX_HELP}"
+    if system == "both":
+        return f"Still stuck? Contact {IBEX_HELP} (Ibex) or {GENERAL_HELP} (Shaheen III)"
+    return f"Still stuck? Contact {GENERAL_HELP}"
+
+
+def strip_app_parts(reply: str) -> str:
+    """A reply as the model wrote it: without the "Hi!", the helpdesk line and the email tips the app added.
+    Used when earlier replies are shown to the model again, so it does not learn to write them itself."""
+    text = reply.strip()
+    text = re.sub(r"^Hi!\s*", "", text)
+    text = text.split("\n\nWhat to include in the email:")[0]
+    text = re.sub(r"\n*Still stuck\? Contact [^\n]*$", "", text.strip())
+    return text.strip()
+
+
+def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "") -> dict:
+    """The reply as the user sees it, plus what the widget needs to show it."""
+    answer = answer.strip()
+    kind = answer_kind(answer)
+    system = "general" if kind == "refusal" else answer_system(answer, chunk_systems, question)
+    text = answer
+    if first_reply:
+        text = ("Hi! " + text) if text[:1].isalnum() else ("Hi!\n\n" + text)
+    if kind != "refusal":                 # the refusal sentence already names the helpdesk
+        text += "\n\n" + helpdesk_line(system)
+    tips = EMAIL_TIPS if kind in ("partial", "refusal") else []
+    if tips:
+        text += "\n\nWhat to include in the email:\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(tips, 1))
+    return {"reply": text, "model_answer": answer, "kind": kind, "system": system,
+            "sources": sources(answer), "email_tips": tips}

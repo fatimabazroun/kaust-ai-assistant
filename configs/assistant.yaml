@@ -1,0 +1,32 @@
+# The chatbot service (python -m ksl_assistant.api). Every value can be overridden by the environment variable
+# named on its line (for Docker and Slurm); the variable wins over this file.
+
+search:
+  qdrant_url: http://127.0.0.1:6333          # QDRANT_URL
+  collection: ksl_docs                       # KSL_COLLECTION  - the alias the automatic update moves
+  top_k: 5                                   # KSL_TOP_K       - chunks given to the model
+  candidates: 50                             # KSL_CANDIDATES  - hybrid-search candidates the reranker re-scores
+
+model:
+  backend: hf                                # KSL_BACKEND  - hf (in this process, 4-bit) | vllm (a vLLM server) | fake
+  name: Qwen/Qwen3.8-27B                     # KSL_MODEL
+  revision: main                             # KSL_MODEL_REVISION - pin a Hugging Face commit in production
+  adapter: ""                                # KSL_ADAPTER  - empty = the untrained model (the chosen one)
+  max_new_tokens: 1024                       # KSL_MAX_NEW_TOKENS
+  vllm_url: http://127.0.0.1:8001/v1         # KSL_VLLM_URL - only for backend vllm
+  vllm_model: qwen3.8-27b                    # KSL_VLLM_MODEL - the name vLLM serves the model under
+
+service:
+  allowed_origins: https://docs.hpc.kaust.edu.sa   # KSL_ALLOWED_ORIGINS (comma-separated) - sites that may call it
+  rate_limit_per_min: 10                     # KSL_RATE_LIMIT_PER_MIN - questions per minute per visitor
+  max_question_chars: 2000                   # KSL_MAX_QUESTION_CHARS
+  max_history_turns: 20                      # KSL_MAX_HISTORY_TURNS
+  max_history_chars: 12000                   # KSL_MAX_HISTORY_CHARS
+  max_body_bytes: 65536                      # KSL_MAX_BODY_BYTES
+  max_waiting: 8                             # KSL_MAX_WAITING - questions allowed to wait for the GPU
+  log_dir: logs/chatbot                      # KSL_LOG_DIR - daily review logs (secrets removed)
+  log_retention_days: 90                     # KSL_LOG_RETENTION_DAYS
+  faq_file: data/faq/faq.json                # KSL_FAQ_FILE - the approved "Popular this month" list
+  link_allow: kaust.edu.sa,github.com/kaust-rccl   # KSL_LINK_ALLOW - the only links kept clickable
+  trust_proxy: false                         # KSL_TRUST_PROXY - read X-Forwarded-For (only behind our own proxy)
+  # KSL_HISTORY_SECRET (environment only, never in a file): the key that signs replies. Set it in production.

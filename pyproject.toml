@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ksl-assistant"
 version = "0.1.0"
-description = "KSL Documentation AI Assistant: RAG with Qwen3.8-27B served by vLLM"
+description = "KSL Documentation AI Assistant: chatbot for docs.hpc.kaust.edu.sa (hybrid search + Qwen3.8-27B)"
 requires-python = ">=3.10"
 dependencies = [
     "pyyaml>=6.0",
@@ -14,14 +14,25 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-rag = ["langchain>=0.3", "langchain-openai>=0.2", "langgraph>=0.2", "qdrant-client>=1.9"]
+# the web service and the RAG flow (no models): enough for the tests and the widget demo with KSL_BACKEND=fake
+serve = ["fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2", "langgraph>=0.2", "qdrant-client>=1.12", "httpx"]
+# the models in the service: search (Granite, BM25, Qwen3-Reranker-4B) and Qwen3.8-27B in 4 bits (backend hf);
+# torch is installed first, from the CUDA 12.8 index
+models = ["transformers>=4.57", "accelerate", "bitsandbytes==0.50.2", "peft==0.22.0", "sentence-transformers>=5",
+          "fastembed"]
 train = ["torch", "transformers", "peft", "datasets", "sentence-transformers"]
 tracking = ["mlflow>=2.14"]
+# docs -> chunks -> Qdrant -> check (the automatic index update); torch is installed first, from the CUDA 12.8 index
+update = ["sphinx", "tiktoken", "transformers", "sentence-transformers>=5", "fastembed", "qdrant-client>=1.12"]
 pipelines = ["kfp>=2.7"]
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"ksl_assistant.prompts" = ["*.txt"]
+"ksl_assistant.ui" = ["widget/*", "widget/vendor/*", "widget/vendor/boopface/*", "widget/vendor/boopface/src/*", "widget/vendor/boopface/src/expressions/*", "widget/vendor/boopface/src/skins/*", "widget/vendor/boopface/src/voice-look/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

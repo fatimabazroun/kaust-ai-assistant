@@ -1,0 +1,29 @@
+# Automatic index update: docs -> chunks -> Qdrant -> check -> switch.
+# Used by: python -m ksl_assistant.ingestion.update --config configs/update_pipeline.yaml --docs-path <docs> [--commit <sha>]
+# Started by a push to the docs repo (deploy/docs_repo/update-assistant.yml) or by hand.
+
+docs:
+  # When the GitHub workflow runs, it passes the checked-out docs with --docs-path and nothing here is needed.
+  # For a run by hand, point this at a local copy of the docs source (the Sphinx project folder).
+  path: ""
+
+chunks:
+  output_dir: data/chunks            # each build is kept as data/chunks/<build>/chunks.jsonl
+  max_tokens: 1024                   # as tested (chunks_sphinx_v3)
+  min_tokens: 256
+
+qdrant:
+  url: http://127.0.0.1:6333
+  alias: ksl_docs                    # the chatbot always searches this name; the update moves it to the new build
+  collection_prefix: ksl_docs        # each build gets its own collection: ksl_docs_<date>_<time>
+  keep_last: 2                       # older builds are deleted (the live one plus one to roll back to)
+
+check:
+  # Share of check questions whose documentation page is in the top 5 chunks (no judge model needed).
+  # 334 questions: the 200 benchmark questions + 150 checked training questions, each with its page.
+  questions: data/check/retrieval_check.jsonl
+  k: 5
+  max_drop: 0.02                     # refuse the switch if the score drops by more than 2 points
+
+state_file: logs/update/state.json   # last docs commit and the live build
+log_dir: logs/update

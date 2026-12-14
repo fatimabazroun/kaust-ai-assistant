@@ -1,0 +1,131 @@
+# Deploying the KSL Assistant
+
+Everything is ready to run with Docker on one GPU server. What KSL needs to provide: **the server**, **a web address
+with HTTPS** for the chatbot, and **two lines on the docs site**.
+
+## What runs
+
+| Container | What it does | Kept between restarts |
+|---|---|---|
+| `qdrant` | the search database (Qdrant 1.19.1), reachable only from the other containers | volume `qdrant_data` |
+| `chatbot` | the web service + widget files on port 8000 (only on the server itself; the reverse proxy publishes it) | `../logs`, `../data/faq`, model cache |
+| `indexer` | builds the search index from the docs, checks it, switches the chatbot to it, then exits | `../data/chunks`, `../logs` |
+| `vllm` (optional) | a vLLM server for faster answers and several users at once | model cache |
+
+## Server requirements
+
+- Linux with an NVIDIA GPU: **A100 80 GB** recommended (tested). The chatbot needs ~31 GB with the in-process model
+  (`KSL_BACKEND=hf`), plus ~9 GB while a docs update runs. vLLM with the full model needs an 80 GB GPU of its own.
+- NVIDIA driver supporting CUDA 12.8, Docker with the Compose plugin, and the NVIDIA Container Toolkit.
+- ~150 GB disk (models ~70 GB, image ~15 GB, index and logs small).
+- Outbound HTTPS to Hugging Face (first start, to download the models) and to GitHub (the update runner).
+- A reverse proxy with HTTPS in front of port 8000 (nginx, Apache or the existing KAUST web gateway).
+
+## Steps
+
+### 1. Get the code and the docs
+
+```bash
+git clone https://github.com/<org>/ksl-assistant.git /srv/ksl-assistant
+git clone <the private docs repository> /srv/ksl-docs           # for the first index build
+cd /srv/ksl-assistant
+cp .env.example docker/.env
+```
+
+Fill in `docker/.env`:
+- `KSL_HISTORY_SECRET`: `openssl rand -hex 32` (keep it; changing it only makes open chats lose their earlier context)
+- `KSL_MODEL_REVISION`: the Qwen3.8-27B commit on Hugging Face (pin it, so a model update never changes answers unseen)
+- `DOCS_PATH=/srv/ksl-docs`, `DOCS_SOURCE_SUBDIR=docs/source`
+- `KSL_ALLOWED_ORIGINS=https://docs.hpc.kaust.edu.sa`, `KSL_TRUST_PROXY=1`
+
+### 2. Build and fill the database
+
+```bash
+cd docker
+docker compose build
+docker compose up -d qdrant
+docker compose run --rm indexer          # first build: reads the docs, builds and checks the index (~15 min)
+cat ../logs/update/last_summary.md       # "Result: switched" and the check score (tested: 0.979)
+```
+
+The first run downloads the search models and the BM25 file into the cache volumes.
+
+### 3. Start the chatbot
+
+```bash
+docker compose up -d chatbot
+docker compose logs -f chatbot           # "Engine ready" after a few minutes (first start downloads Qwen)
+curl -s http://127.0.0.1:8000/health     # {"status": "ok", ...}
+```
+
+Check it end to end (6 questions, streaming, 40 out-of-scope questions):
+
+```bash
+python3 scripts/smoke_test.py --url http://127.0.0.1:8000 --out logs/smoke.md \
+    --oos data/check/out_of_scope_questions.jsonl
+```
+
+### 4. Publish it with HTTPS
+
+Point a name (for example `assistant.hpc.kaust.edu.sa`) at the server and proxy it to `127.0.0.1:8000`. Streaming
+needs buffering off for `/chat/stream` (the service already sends `X-Accel-Buffering: no` for nginx). Example nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header X-Forwarded-For $remote_addr;   # one address: the service reads the last one
+    proxy_read_timeout 300s;
+    proxy_buffering off;
+}
+```
+
+### 5. Add the widget to the docs site
+
+Add before `</body>` in the docs theme's layout template (Sphinx: a `layout.html` override, or `html_js_files` in
+`conf.py`):
+
+```html
+<script src="https://assistant.hpc.kaust.edu.sa/widget/boopface-adapter.js" defer></script>
+<script src="https://assistant.hpc.kaust.edu.sa/widget/ksl-chat.js" defer></script>
+<script>window.addEventListener("load", () => KSLChat.init({ apiUrl: "https://assistant.hpc.kaust.edu.sa" }));</script>
+```
+
+Options for `KSLChat.init`: `theme: "light"` (default dark), `teaser: false`, `suggestions: [...]` (starter questions).
+If the docs site has a Content-Security-Policy, allow the assistant's address in `script-src` and `connect-src`.
+
+### 6. Automatic updates from the docs repository
+
+Set up the GitHub runner and the workflow: [auto_update.md](auto_update.md). After that, every push to the docs'
+main branch updates the index within ~15 minutes, and only if the check passes.
+
+### 7. Monthly "Popular this month"
+
+Cron on the 1st of each month, then a person approves the draft (see [guide.md](guide.md#the-chat-widget)):
+
+```cron
+0 3 1 * * cd /srv/ksl-assistant/docker && docker compose exec -T chatbot python -m ksl_assistant.insights.popular_questions
+```
+
+It writes `data/faq/faq_draft_<month>.json` on the server. A KSL person edits it, sets `"approved": true` and saves it
+as `data/faq/faq.json`; the widget shows it at once (no restart).
+
+## Faster answers: vLLM (optional)
+
+1. In `docker/.env`: `KSL_BACKEND=vllm`, `VLLM_VERSION=<a vLLM image version that supports Qwen3.8>`.
+2. `docker compose --profile vllm up -d vllm` and wait for it to load, then `docker compose up -d chatbot`.
+
+vLLM answers several visitors at once and streams faster. The answers were tested with the in-process model; run
+the smoke test (and ideally the 200-question benchmark in the experiments repo) after switching.
+
+## Looking after it
+
+| What | Where |
+|---|---|
+| Is it up? | `curl -s http://127.0.0.1:8000/health`; the container health check does the same |
+| Questions and answers (secrets removed, 90 days) | `logs/chatbot/chat_<date>.jsonl`; watch `kind` (refusal rate) and `flags` |
+| Last docs update | `logs/update/last_summary.md`, and the GitHub run page |
+| Go back to the previous docs build | [auto_update.md → Switching back](auto_update.md#switching-back-to-the-previous-build) |
+| Update the code | `git pull && cd docker && docker compose build && docker compose up -d chatbot` |
+| Change limits, origins, model | `docker/.env` (overrides `configs/assistant.yaml`), then `docker compose up -d chatbot` |
+
+Security controls and settings to keep: [security.md](security.md).
