@@ -74,7 +74,8 @@ VPID=""
 if [ "$BACKEND" = "vllm" ]; then
     VPORT=$(free_port)
     VLLM_ARGS=(serve "${KSL_MODEL:-Qwen/Qwen3.8-27B}" --served-model-name qwen3.8-27b --host 127.0.0.1 --port "$VPORT"
-               --max-model-len 16384 --gpu-memory-utilization "$VLLM_GPU_UTIL" --generation-config vllm)
+               --max-model-len 16384 --gpu-memory-utilization "$VLLM_GPU_UTIL" --generation-config vllm
+               --max-num-seqs "${VLLM_MAX_SEQS:-16}")   # conversations at once; the default 256 does not fit
     if [ -n "${VLLM_VENV:-}" ]; then
         [ -x "$VLLM_VENV/bin/vllm" ] || { echo "ERROR: no vllm in $VLLM_VENV"; exit 1; }
         echo "Starting vLLM from $VLLM_VENV (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
