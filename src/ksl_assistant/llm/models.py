@@ -136,6 +136,8 @@ class FakeModel:
                 return {"text": "NONE", "truncated": False, "ms": 0}
             if low.startswith("thank"):
                 return {"text": "THANKS", "truncated": False, "ms": 0}
+            if "book a room" in low or "pizza" in low:
+                return {"text": "OFFTOPIC", "truncated": False, "ms": 0}
             if "not what i meant" in low:
                 return {"text": "NOTMEANT", "truncated": False, "ms": 0}
             if "shaheen" in conv and "shaheen" not in msg.lower():

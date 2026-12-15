@@ -60,6 +60,8 @@ def test_not_a_question_is_never_answered():
         j2 = c.post("/chat", json={"message": "yes", "history": hist}).json()
         assert j2["reply"] == "What do you need help with?"
         assert c.get("/widget/ksl-chat.js").headers["cache-control"] == "no-cache"
+        j3 = c.post("/chat", json={"message": "mmm i need to book a room"}).json()
+        assert j3["kind"] == "refusal" and j3["email_tips"] == [] and j3["reply"].startswith("This isn't covered")
         # streaming: the same short reply, no answer text streamed
         r = c.post("/chat/stream", json={"message": "no"})
         assert "How can I help you?" in r.text and "delta" not in r.text

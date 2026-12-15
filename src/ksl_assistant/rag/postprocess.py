@@ -114,6 +114,9 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
     intent: a message that was not a question (graph.py, the understand step): the app's short reply, sent as it is.
     question_number counts the visitor's questions in this chat, this one included."""
     answer = answer.strip()
+    if intent == "offtopic":            # clearly unrelated (the model said so before any search): the short refusal
+        return {"reply": FAR_OFF_REPLY + "\n\n" + MORE_HELP, "model_answer": REFUSAL, "kind": "refusal",
+                "system": "general", "sources": [], "email_tips": [], "followup": ""}
     if intent:
         return {"reply": answer, "model_answer": answer, "kind": "clarify", "system": "general", "sources": [],
                 "email_tips": [], "followup": ""}
