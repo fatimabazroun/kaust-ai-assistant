@@ -113,6 +113,7 @@ class ChatRequest(BaseModel):
 
 class EmailRequest(BaseModel):
     history: list[Turn] = []
+    problem: str = Field(default="", max_length=1000)    # what they need help with (the form; else their last question)
     system: str = Field(default="", max_length=20)
     where: str = Field(default="", max_length=200)       # partition or filesystem
     job_id: str = Field(default="", max_length=50)
@@ -131,11 +132,12 @@ class Source(BaseModel):
 class ChatResponse(BaseModel):
     reply: str                 # what the user sees (markdown)
     question: str              # the standalone question that was searched (the message, or its rewrite)
-    kind: str                  # answer | partial | refusal | clarify (greeting, thanks, "what did you mean?")
+    kind: str                  # answer | partial | refusal | clarify ("How can I help you?", thanks …) | email (form)
     system: str                # Ibex | Shaheen III | both | general
     sources: list[Source]
     email_tips: list[str]
-    followup: str = ""         # "Still stuck? Contact …": the widget shows it as its own message after the answer
+    followup: str = ""         # "Still stuck? Contact …": the widget shows it as its own message when topics repeat
+    pages: list[str] = []      # the top docs pages the search found (no #anchors): how the widget spots a repeated topic
     sig: str                   # the widget sends this back with the reply in later history
 
 
@@ -245,6 +247,18 @@ def _leave_queue():
         _queue["waiting"] -= 1
 
 
+def _top_pages(hits, n=2):
+    """The first n different docs pages among the best chunks (without #anchors)."""
+    pages = []
+    for h in hits or []:
+        page = (h.get("url") or "").split("#")[0]
+        if page and page not in pages:
+            pages.append(page)
+        if len(pages) == n:
+            break
+    return pages
+
+
 def _source_cards(found: list, hits: list) -> list:
     """The answer's source links with the page title, section and system of the chunk they point to (the widget's
     source cards). A link to a page that was not among the chunks keeps the title the model wrote."""
@@ -289,6 +303,7 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
                 "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
+                        pages=_top_pages(out["search"].get("hits")),
                         **{k: result[k] for k in ("reply", "kind", "system", "email_tips", "followup")}).model_dump()
 
 

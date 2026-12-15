@@ -9,7 +9,8 @@ import re
 
 REFUSAL = "This isn't covered in the KSL documentation. Please contact help@hpc.kaust.edu.sa and the team can help."
 MORE_HELP = "Anything else you need help with?"      # after a refusal (neutral voice, no system names)
-HELPDESK_EVERY = 3                # "Still stuck? Contact …" comes after several rounds: the 3rd, 6th, 9th … question
+# "Still stuck? Contact …" is returned with every answer; the widget shows it only when the visitor keeps asking
+# about the same topic (the answer's top docs pages repeat those of a recent answer): a sign they are stuck.
 IBEX_HELP = "ibex@hpc.kaust.edu.sa"
 GENERAL_HELP = "help@hpc.kaust.edu.sa"
 
@@ -107,7 +108,7 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
                                helpdesk email); the widget offers to draft that email
       "Anything else …?"       after a refusal, to keep the conversation going
       followup                 "Still stuck? Contact …", sent by the widget as its own short message after the
-                               answer: on answers to the 3rd, 6th, 9th … question of a chat
+                               answer (the widget shows it when the visitor keeps asking about the same topic)
     far_off: nothing in the docs is even close (the search found nothing related): the reply is only "This isn't
     covered in the KSL documentation." + "Anything else …?", with no email help, since the helpdesk can't help with
     e.g. booking a room either.
@@ -117,6 +118,9 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
     if intent == "offtopic":            # clearly unrelated (the model said so before any search): the short refusal
         return {"reply": FAR_OFF_REPLY + "\n\n" + MORE_HELP, "model_answer": REFUSAL, "kind": "refusal",
                 "system": "general", "sources": [], "email_tips": [], "followup": ""}
+    if intent == "email":               # "draft an email to KSL": the widget opens the email form under the reply
+        return {"reply": answer, "model_answer": answer, "kind": "email", "system": "general", "sources": [],
+                "email_tips": [], "followup": ""}
     if intent:
         return {"reply": answer, "model_answer": answer, "kind": "clarify", "system": "general", "sources": [],
                 "email_tips": [], "followup": ""}
@@ -132,7 +136,7 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
     if first_reply:
         text = ("Hi! " + text) if text[:1].isalnum() else ("Hi!\n\n" + text)
     followup = ""
-    if kind in ("answer", "partial") and question_number % HELPDESK_EVERY == 0:
+    if kind in ("answer", "partial"):
         followup = helpdesk_line(system)
     tips = EMAIL_TIPS if kind in ("partial", "refusal") else []
     if tips:

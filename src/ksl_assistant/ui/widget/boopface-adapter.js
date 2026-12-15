@@ -10,7 +10,7 @@
  *   done      the answer is complete                         -> affirm (a nod)
  *   refused   the question is not covered by the KSL docs    -> refuse
  *   error     something went wrong                           -> failure
- *   nudge     "Are you still there?" after a quiet while     -> puppy-eyes
+ *   nudge     "Are you still there?" after a quiet while     -> puppy-eyes (played directly: not a connectAgent state)
  *   ended     the quiet chat was ended                        -> doze
  * BoopFace itself respects the visitor's "reduce motion" setting. If it cannot load (old browser, blocked by the
  * page), the widget keeps its own simple face.
@@ -18,8 +18,10 @@
 (function () {
   "use strict";
   var SKIN = "915";
-  var ACTIONS = { thinking: "waiting-cross", replying: "speaking", done: "affirm", refused: "refuse", error: "failure",
-                  nudge: "puppy-eyes", ended: "doze" };
+  // States BoopFace's connectAgent knows (it rejects the whole list if one name is unknown) ...
+  var ACTIONS = { thinking: "waiting-cross", replying: "speaking", done: "affirm", refused: "refuse", error: "failure" };
+  // ... and the widget's own states, played directly on the face.
+  var OWN = { nudge: "puppy-eyes", ended: "doze" };
   var here = (document.currentScript && document.currentScript.src) || window.location.href;
   var moduleUrl = new URL("vendor/boopface/boopface.js", here).href;
 
@@ -37,12 +39,19 @@
     el.textContent = "";
     el.appendChild(face);
     var agent = null;
-    try { agent = lib && lib.connectAgent ? lib.connectAgent(face, { actions: ACTIONS }) : null; } catch (e) { agent = null; }
+    try {
+      agent = lib && lib.connectAgent ? lib.connectAgent(face, { actions: ACTIONS }) : null;
+    } catch (e) {
+      agent = null;
+      if (window.console) console.warn("KSL chat: BoopFace states not set up, using the basic face:", e);
+    }
     return {
       setState: function (state) {
         try {
-          if (agent) agent.handle(state);
-          else if (state === "thinking") face.startWaiting();
+          if (OWN[state]) { if (agent) agent.handle("idle"); face.play(OWN[state]); }
+          else if (agent) agent.handle(state);
+          else if (state === "thinking") face.startWaiting({ variant: "cross" });
+          else if (state === "replying" && face.startSpeaking) face.startSpeaking();
           else face.reset();
         } catch (e) { /* keep the current look */ }
       }

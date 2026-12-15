@@ -33,13 +33,9 @@ def test_first_reply_and_helpdesk():
     assert r["reply"].startswith("Hi! On Ibex")
     assert "Still stuck?" not in r["reply"]                       # not on the first questions of a chat
     assert r["email_tips"] == []
-    assert "Still stuck?" not in finish(IBEX, False, question_number=2)["reply"]
-    r3 = finish(IBEX, first_reply=False, question_number=3)       # from the 3rd question on, as its own message
+    r3 = finish(IBEX, first_reply=False, question_number=3)       # its own message (the widget decides when)
     assert r3["reply"].startswith("On Ibex") and "Still stuck?" not in r3["reply"]
     assert r3["followup"] == "Still stuck? Contact ibex@hpc.kaust.edu.sa"
-    assert finish(IBEX, False, question_number=2)["followup"] == ""
-    assert finish(IBEX, False, question_number=4)["followup"] == ""              # not every answer: every 3 rounds
-    assert finish(IBEX, False, question_number=6)["followup"].startswith("Still stuck?")
 
 
 def test_both_systems_helpdesk():
@@ -57,7 +53,6 @@ def test_refusal_has_tips_and_no_extra_line():
 def test_partial_has_tips():
     r = finish(PARTIAL, first_reply=False, question_number=3)
     assert r["kind"] == "partial" and r["followup"].startswith("Still stuck?") and r["email_tips"]
-    assert finish(PARTIAL, first_reply=False, question_number=2)["followup"] == ""
 
 
 def test_code_block_first():

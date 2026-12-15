@@ -27,7 +27,10 @@ def draft(history: list, details: dict) -> dict:
     system = (details.get("system") or "").strip()
     to = IBEX_HELP if system.lower() == "ibex" else GENERAL_HELP
     questions = [t["content"].strip() for t in history if t.get("role") == "user" and t.get("content", "").strip()]
-    problem = questions[-1] if questions else (details.get("error") or "a problem")
+    problem = (details.get("problem") or "").strip() or (questions[-1] if questions else "") or \
+        (details.get("error") or "a problem")
+    if questions and questions[-1] == problem:
+        questions = questions[:-1]
     subject = f"[{system or 'KSL'}] {_short(problem, 70)}"
 
     rows = [("System", system), ("Partition or filesystem", details.get("where")),
@@ -35,9 +38,11 @@ def draft(history: list, details: dict) -> dict:
             ("Modules / environment", details.get("modules")), ("What I already tried", details.get("tried"))]
     lines = ["Hello KSL support,", "", f"I need help with: {problem}", ""]
     lines += [f"{k}: {v.strip()}" for k, v in rows if v and v.strip()]
-    if len(questions) > 1:
+    if lines[-1] == "":
+        lines.pop()
+    if questions:
         lines += ["", "Earlier in my chat with the KSL Documentation Assistant I asked:"]
-        lines += [f"- {_short(q, 200)}" for q in questions[:-1][-3:]]
+        lines += [f"- {_short(q, 200)}" for q in questions[-3:]]
     lines += ["", "My jobscript is attached.", "", "Thank you,"]
     body = "\n".join(lines)
 

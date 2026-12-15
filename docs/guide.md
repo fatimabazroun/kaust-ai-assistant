@@ -58,8 +58,18 @@ real questions was 0.62 (median 0.998), off-topic questions had a median of 0.15
 and 27 of the 40 off-topic questions are refused at once (the other 13 are still refused by the model). Measure it
 again after large docs changes (`CALIBRATE=1` in the Ibex job).
 
-**"Still stuck?"** After several rounds (the 3rd, 6th, 9th … question of a chat) the widget sends "Still stuck? Contact
-…" as its own short message after the answer, not inside it. Refusals already name the helpdesk.
+**"Still stuck?"** When the visitor keeps asking about the same topic (the answer's top docs pages repeat a page from
+one of the last two answers), the widget sends "Still stuck? Contact …" as its own short message after the answer,
+not inside it, and not twice in a row. Refusals already name the helpdesk.
+
+**Emailing the KSL team.** "Draft an email to KSL" (in any wording; the model recognises it) or the "Email the KSL
+team" button under the welcome opens the email form at once: what they need help with (their last real question,
+editable), system, partition, job ID, error, modules, what they tried. The draft opens in their own email app; nothing
+is sent by the assistant.
+
+**Off-topic.** Messages that clearly have nothing to do with computing (booking a room, food, the weather) get "This
+isn't covered in the KSL documentation. Anything else you need help with?", with no email help. Named software or
+tools are never off-topic: they are searched as usual.
 
 **Not a question.** Messages like "no", "i am stuck" or "hmm" are never answered from the docs. The model reads each
 follow-up (and short first messages) and either rewrites it as a question or labels it as not a question; the app
@@ -96,7 +106,10 @@ shadow root, so the docs site's styles and the widget's never affect each other.
   done, shows *refuse* for questions the docs don't cover. Earlier replies keep a still face. The chat button's
   face does the same, and the KAUST colour line under the header glows, and pulses while the assistant works.
 - **Teaser:** "Any questions? Ask me." a few seconds after a page opens; once per visit; not on phones.
-- **First screen:** "Popular this month" (approved by KSL, see below) or three starter questions. Clicking one asks it.
+- **Tabs: Chat and Popular.** Chat opens with "New here?" (3 starter questions), "See what others asked this month"
+  (when KSL has approved a list) and "Email the KSL team". Popular lists the month's most asked questions (up to 8,
+  approved by KSL, see below); before the first approved list it says so and offers the starter questions. Clicking a
+  question switches to Chat and asks it.
 - **Answers:** stream in as plain text, then are replaced by the checked, formatted reply: code blocks with Copy,
   source cards (page title, section, Ibex / Shaheen III label), the helpdesk line.
 - **Quiet chats:** after 2 minutes "Are you still there?"; after 5 more the chat ends. Closing the chat ends it too.
