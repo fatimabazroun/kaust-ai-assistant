@@ -55,6 +55,11 @@ def test_not_a_question_is_never_answered():
     with client() as c:
         j = c.post("/chat", json={"message": "thanks"}).json()
         assert j["reply"].startswith("You're welcome")
+        # "yes" right after the app asked "Anything else you need help with?"
+        hist = [{"role": "user", "content": "thanks"}, {"role": "assistant", "content": j["reply"], "sig": j["sig"]}]
+        j2 = c.post("/chat", json={"message": "yes", "history": hist}).json()
+        assert j2["reply"] == "What do you need help with?"
+        assert c.get("/widget/ksl-chat.js").headers["cache-control"] == "no-cache"
         # streaming: the same short reply, no answer text streamed
         r = c.post("/chat/stream", json={"message": "no"})
         assert "How can I help you?" in r.text and "delta" not in r.text

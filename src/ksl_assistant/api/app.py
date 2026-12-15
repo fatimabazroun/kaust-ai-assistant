@@ -87,6 +87,8 @@ async def limits_and_headers(request: Request, call_next):
     if size and size.isdigit() and int(size) > settings.max_body_bytes:
         return JSONResponse({"detail": "Request too large."}, status_code=413)
     response = await call_next(request)
+    if request.url.path.startswith("/widget/"):            # browsers check for a new widget version on every load
+        response.headers["Cache-Control"] = "no-cache"
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
     return response
