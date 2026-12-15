@@ -4,10 +4,10 @@
 # Submit from the repo root:
 #   sbatch --mail-type=BEGIN,END,FAIL --mail-user=YOUR_KAUST_EMAIL scripts/slurm/serve_chatbot.sbatch
 #   Options (--export=ALL,...): HOURS=2 (how long it stays up), QDRANT_DATA, KSL_COLLECTION, VENV,
-#     BACKEND=vllm   answer with vLLM (the full bf16 model in a vLLM container) instead of the 4-bit model in process
+#     BACKEND=vllm   (default) answer with vLLM, 8-bit (fp8), from the vllm-cu12 venv. BACKEND=hf = 4-bit model in process
 #     SMOKE=1        run the test questions (6 + streaming + 40 out-of-scope) once it is up: logs/smoke-<job>.md
 #     CALIBRATE=1    first measure the quick-refusal level (334 real + 40 off-topic questions, search only, ~10 min)
-#   vLLM test:  sbatch --export=ALL,BACKEND=vllm,SMOKE=1,CALIBRATE=1 --mail-type=... scripts/slurm/serve_chatbot.sbatch
+#   With the test questions:  sbatch --export=ALL,SMOKE=1 --mail-type=... scripts/slurm/serve_chatbot.sbatch
 #   vLLM needs its container once (login node, ~10 GB):
 #     export SINGULARITY_TMPDIR=/ibex/user/$USER/tmp SINGULARITY_CACHEDIR=/ibex/user/$USER/singularity_cache
 #     singularity pull /ibex/user/$USER/containers/vllm-openai.sif docker://vllm/vllm-openai:latest
@@ -40,7 +40,8 @@ export FASTEMBED_CACHE=${FASTEMBED_CACHE:-/ibex/user/$USER/cache/fastembed}
 export KSL_LOG_DIR=logs/chatbot
 export KSL_HISTORY_SECRET=${KSL_HISTORY_SECRET:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}
 export KSL_RATE_LIMIT_PER_MIN=${KSL_RATE_LIMIT_PER_MIN:-200}     # a test copy: the smoke test asks quickly
-BACKEND=${BACKEND:-hf}
+BACKEND=${BACKEND:-vllm}                                   # the chosen setup; BACKEND=hf = 4-bit model in process
+VLLM_VENV=${VLLM_VENV-/ibex/user/$USER/venvs/vllm-cu12}   # VLLM_VENV= (empty) = use the container instead
 VLLM_SIF=${VLLM_SIF:-/ibex/user/$USER/containers/vllm-openai.sif}
 VLLM_GPU_UTIL=${VLLM_GPU_UTIL:-0.78}  # vLLM's share of the A100 (bf16 weights ~54 GB + cache); the rest is search
 
@@ -90,13 +91,13 @@ if [ "$BACKEND" = "vllm" ]; then
     fi
     if [ -n "${VLLM_VENV:-}" ]; then
         [ -x "$VLLM_VENV/bin/vllm" ] || { echo "ERROR: no vllm in $VLLM_VENV"; exit 1; }
-        echo "Starting vLLM from $VLLM_VENV (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
+        echo "Starting vLLM from $VLLM_VENV (${VLLM_QUANT:-bf16}, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
         # its own Python (3.12) in a subshell, so the chatbot keeps the deepeval environment
         ( module load python/3.12.1 >/dev/null 2>&1; unset PYTHONPATH; source "$VLLM_VENV/bin/activate"
           vllm --version; HF_HUB_OFFLINE=1 exec vllm "${VLLM_ARGS[@]}" ) > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
     else
         [ -f "$VLLM_SIF" ] || { echo "ERROR: no vLLM container at $VLLM_SIF (see the pull command at the top)"; exit 1; }
-        echo "Starting vLLM from $VLLM_SIF (bf16, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
+        echo "Starting vLLM from $VLLM_SIF (${VLLM_QUANT:-bf16}, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
         HF_HUB_OFFLINE=1 singularity exec --nv -B /ibex/user:/ibex/user --env HF_HOME="$HF_HOME" "$VLLM_SIF" \
             vllm "${VLLM_ARGS[@]}" > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
     fi
@@ -109,6 +110,8 @@ if [ "$BACKEND" = "vllm" ]; then
     curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null || { echo "ERROR: vLLM did not start in 20 min"; exit 1; }
     echo "vLLM $(head -1 "logs/slurm/vllm-$SLURM_JOB_ID.log" | grep -oE '^[0-9][0-9.]*' || echo) is up | $(date)"
     export KSL_BACKEND=vllm KSL_VLLM_URL="http://127.0.0.1:$VPORT/v1" KSL_VLLM_MODEL=qwen3.8-27b
+else
+    export KSL_BACKEND=hf                 # the 4-bit model inside the chatbot (the config default is vllm)
 fi
 
 # The chatbot; the demo page is served by the chatbot itself, so the browser talks to one address only
