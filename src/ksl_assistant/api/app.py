@@ -129,10 +129,11 @@ class Source(BaseModel):
 class ChatResponse(BaseModel):
     reply: str                 # what the user sees (markdown)
     question: str              # the standalone question that was searched (the message, or its rewrite)
-    kind: str                  # answer | partial | refusal
+    kind: str                  # answer | partial | refusal | clarify (greeting, thanks, "what did you mean?")
     system: str                # Ibex | Shaheen III | both | general
     sources: list[Source]
     email_tips: list[str]
+    followup: str = ""         # "Still stuck? Contact …": the widget shows it as its own message after the answer
     sig: str                   # the widget sends this back with the reply in later history
 
 
@@ -269,19 +270,24 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
     if safe != answer:
         flags.append("link_removed")
     question_number = 1 + sum(1 for t in req.history if t.role == "user")
+    hits = out["search"].get("hits") or []
+    top = max((h.get("score", 0) for h in hits), default=None)
+    # nothing in the docs is even close: no question that the docs answer scored this low (benchmark, 15 Dec 2026)
+    far_off = bool(out.get("quick_refusal")) or top is None or (
+        settings.far_off_below is not None and top < settings.far_off_below)
     result = finish(safe, req.greet and not history, out["search"]["chunk_systems"], out["question"],
-                    question_number=question_number)
+                    question_number=question_number, far_off=far_off, intent=out.get("intent", ""))
     _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "question": question,
                 "search_question": out["question"], "history_turns": len(req.history),
                 "model_answer": result["model_answer"], "kind": result["kind"], "system": result["system"],
                 "chunks": out["search"]["chunk_keys"], **out.get("timing", {}),
                 "total_ms": round((time.perf_counter() - t0) * 1000), "truncated": out.get("truncated"),
                 "history_kept": len(history), "flags": flags, "streamed": streamed,
-                "quick_refusal": bool(out.get("quick_refusal")),
+                "quick_refusal": bool(out.get("quick_refusal")), "intent": out.get("intent", ""),
                 "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
-                        **{k: result[k] for k in ("reply", "kind", "system", "email_tips")}).model_dump()
+                        **{k: result[k] for k in ("reply", "kind", "system", "email_tips", "followup")}).model_dump()
 
 
 @app.post("/chat", response_model=ChatResponse)

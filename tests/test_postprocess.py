@@ -1,5 +1,5 @@
 """Tests for the parts the app adds around the model's answer. Run: python -m pytest -q"""
-from ksl_assistant.rag.postprocess import REFUSAL, answer_kind, answer_system, finish, sources
+from ksl_assistant.rag.postprocess import REFUSAL, answer_kind, answer_system, finish, sources, strip_app_parts
 
 IBEX = "On Ibex, run `scancel <job_id>`.\n\nSource: [Common commands](https://docs.hpc.kaust.edu.sa/a.html)"
 BOTH = ("On Ibex: use `batch`.\n\nOn Shaheen III: use `ppn`.\n\n"
@@ -34,14 +34,15 @@ def test_first_reply_and_helpdesk():
     assert "Still stuck?" not in r["reply"]                       # not on the first questions of a chat
     assert r["email_tips"] == []
     assert "Still stuck?" not in finish(IBEX, False, question_number=2)["reply"]
-    r3 = finish(IBEX, first_reply=False, question_number=3)       # from the 3rd question on
-    assert r3["reply"].startswith("On Ibex")
-    assert r3["reply"].endswith("Still stuck? Contact ibex@hpc.kaust.edu.sa")
+    r3 = finish(IBEX, first_reply=False, question_number=3)       # from the 3rd question on, as its own message
+    assert r3["reply"].startswith("On Ibex") and "Still stuck?" not in r3["reply"]
+    assert r3["followup"] == "Still stuck? Contact ibex@hpc.kaust.edu.sa"
+    assert finish(IBEX, False, question_number=2)["followup"] == ""
 
 
 def test_both_systems_helpdesk():
     r = finish(BOTH, first_reply=False, question_number=4)
-    assert "ibex@hpc.kaust.edu.sa (Ibex) or help@hpc.kaust.edu.sa (Shaheen III)" in r["reply"]
+    assert "ibex@hpc.kaust.edu.sa (Ibex) or help@hpc.kaust.edu.sa (Shaheen III)" in r["followup"]
 
 
 def test_refusal_has_tips_and_no_extra_line():
@@ -53,7 +54,7 @@ def test_refusal_has_tips_and_no_extra_line():
 
 def test_partial_has_tips():
     r = finish(PARTIAL, first_reply=False)                        # partial answers: helpdesk line every time
-    assert r["kind"] == "partial" and "Still stuck?" in r["reply"] and r["email_tips"]
+    assert r["kind"] == "partial" and r["followup"].startswith("Still stuck?") and r["email_tips"]
 
 
 def test_code_block_first():
@@ -82,3 +83,16 @@ def test_question_naming_one_system_decides():
 
 def test_refusal_is_general():
     assert finish(REFUSAL, False, ["Ibex"])["system"] == "general"
+
+
+def test_far_off_refusal_is_short():
+    r = finish(REFUSAL, first_reply=False, far_off=True)
+    assert r["reply"] == "This isn't covered in the KSL documentation.\n\nAnything else you need help with?"
+    assert r["kind"] == "refusal" and r["email_tips"] == [] and r["followup"] == ""
+    assert strip_app_parts(r["reply"]) == REFUSAL                     # the model still sees its own refusal
+
+
+def test_small_talk_is_sent_as_is():
+    r = finish("What are you stuck on?", first_reply=True, intent="vague")
+    assert r == {"reply": "What are you stuck on?", "model_answer": "What are you stuck on?", "kind": "clarify",
+                 "system": "general", "sources": [], "email_tips": [], "followup": ""}

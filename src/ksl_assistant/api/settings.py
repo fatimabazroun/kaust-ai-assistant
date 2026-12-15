@@ -42,6 +42,7 @@ class Settings:
     top_k: int = 5
     candidates: int = 50
     refuse_below: float = None        # quick refusal: best reranker score below this -> refuse without the model
+    far_off_below: float = 0.6        # a refusal whose best score is below this gets the short reply, no email help
     backend: str = "vllm"
     model: str = "Qwen/Qwen3.8-27B"
     model_revision: str = "main"
@@ -86,6 +87,7 @@ class Settings:
             top_k=int(pick("KSL_TOP_K", s, "top_k", cls.top_k)),
             candidates=int(pick("KSL_CANDIDATES", s, "candidates", cls.candidates)),
             refuse_below=_float_or_none(pick("KSL_REFUSE_BELOW", s, "refuse_below", None)),
+            far_off_below=_float_or_none(pick("KSL_FAR_OFF_BELOW", s, "far_off_below", 0.6)),
             backend=backend,
             model=pick("KSL_MODEL", m, "name", cls.model),
             model_revision=pick("KSL_MODEL_REVISION", m, "revision", cls.model_revision),

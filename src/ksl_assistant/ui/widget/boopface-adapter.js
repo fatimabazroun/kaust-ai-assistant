@@ -5,18 +5,21 @@
  * The widget waits for KSLBoopFace.ready, then calls KSLBoopFace.create(element, sizePx) and avatar.setState(state).
  * States and the faces they show (BoopFace's own "connectAgent" helper plays them):
  *   idle      waiting for a question
- *   thinking  searching the docs, before the answer starts   -> think
+ *   thinking  searching the docs, before the answer starts   -> waiting-cross (looping)
  *   replying  the answer is being written (streaming)        -> speaking
  *   done      the answer is complete                         -> affirm (a nod)
  *   refused   the question is not covered by the KSL docs    -> refuse
  *   error     something went wrong                           -> failure
+ *   nudge     "Are you still there?" after a quiet while     -> puppy-eyes
+ *   ended     the quiet chat was ended                        -> doze
  * BoopFace itself respects the visitor's "reduce motion" setting. If it cannot load (old browser, blocked by the
  * page), the widget keeps its own simple face.
  */
 (function () {
   "use strict";
   var SKIN = "915";
-  var ACTIONS = { thinking: "think", replying: "speaking", done: "affirm", refused: "refuse", error: "failure" };
+  var ACTIONS = { thinking: "waiting-cross", replying: "speaking", done: "affirm", refused: "refuse", error: "failure",
+                  nudge: "puppy-eyes", ended: "doze" };
   var here = (document.currentScript && document.currentScript.src) || window.location.href;
   var moduleUrl = new URL("vendor/boopface/boopface.js", here).href;
 

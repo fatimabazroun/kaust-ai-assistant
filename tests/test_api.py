@@ -41,7 +41,16 @@ def test_chat_later_reply_both_systems():
 def test_refusal():
     with client() as c:
         j = c.post("/chat", json={"message": "best pizza on campus?"}).json()
-        assert j["kind"] == "refusal" and len(j["email_tips"]) == 5
+        # nothing related in the docs: the short reply, no email help
+        assert j["kind"] == "refusal" and j["email_tips"] == [] and "Anything else" in j["reply"]
+
+
+def test_small_talk_skips_the_docs():
+    with client() as c:
+        j = c.post("/chat", json={"message": "i am stuck"}).json()
+        assert j["kind"] == "clarify" and j["reply"].startswith("What are you stuck on?") and j["sources"] == []
+        j = c.post("/chat", json={"message": "no, that's not what I meant"}).json()
+        assert j["kind"] == "clarify" and "What did you mean?" in j["reply"]
 
 
 def test_validation():

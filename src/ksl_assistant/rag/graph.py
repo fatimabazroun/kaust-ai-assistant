@@ -26,6 +26,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from ..api.security import neutralize
+from .intents import classify
 from .postprocess import REFUSAL, strip_app_parts
 
 PROMPT_TURNS = 3          # earlier user/assistant exchanges shown to the model
@@ -44,6 +45,7 @@ class State(TypedDict, total=False):
     answer: str             # the model's answer
     truncated: bool
     quick_refusal: bool     # refused before the model (nothing related in the docs)
+    intent: str             # greeting / thanks / correction / vague: answered by the app (intents.py), no search
     timing: dict
 
 
@@ -118,11 +120,28 @@ def build_graph(engine):
     p.add_edge("search", END)
     prepare = p.compile()
 
+    def small_talk(message: str):
+        """A greeting, thanks, "that's not what I meant" or "I'm stuck": the app's own short reply, no search."""
+        found = classify(message)
+        if not found:
+            return None
+        intent, reply = found
+        return {"message": message, "question": message, "intent": intent, "answer": reply, "truncated": False,
+                "search": {"hits": [], "chunk_keys": [], "chunk_systems": [], "user_message": "", "search_ms": 0},
+                "timing": {"generation_ms": 0}}
+
     def run(message: str, history: list) -> State:
+        quick = small_talk(message)
+        if quick:
+            return quick
         with lock:                       # one GPU: one conversation turn at a time
             return graph.invoke({"message": message, "history": history, "timing": {}})
 
     def run_stream(message: str, history: list, stop=None):
+        quick = small_talk(message)
+        if quick:
+            yield "done", quick
+            return
         with lock:
             yield "stage", "searching"
             state = prepare.invoke({"message": message, "history": history, "timing": {}})

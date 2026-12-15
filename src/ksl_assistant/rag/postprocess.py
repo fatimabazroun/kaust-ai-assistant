@@ -88,32 +88,53 @@ def strip_app_parts(reply: str) -> str:
     text = re.sub(r"^Hi!\s*", "", text)
     text = text.split("\n\nWhat to include in the email:")[0]
     text = text.split("\n\n" + MORE_HELP)[0]
+    if text.startswith(FAR_OFF_REPLY) and len(text) <= len(FAR_OFF_REPLY) + 2:
+        text = REFUSAL
     text = re.sub(r"\n*Still stuck\? Contact [^\n]*$", "", text.strip())
     return text.strip()
 
 
-def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "", question_number: int = 1) -> dict:
+FAR_OFF_REPLY = "This isn't covered in the KSL documentation."
+
+
+def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "", question_number: int = 1,
+           far_off: bool = False, intent: str = "") -> dict:
     """The reply as the user sees it, plus what the widget needs to show it.
 
     The app adds, never the model:
       "Hi!"                    on the first reply of a chat
-      "Still stuck? Contact"   on partial answers always; on normal answers from the 3rd question of a chat on
-                               (by then the visitor may be stuck); never on refusals (the refusal names the helpdesk)
-      email tips               on partial answers and refusals (what to put in a helpdesk email)
+      email tips               on partial answers and on refusals of KSL-related questions (what to put in a
+                               helpdesk email); the widget offers to draft that email
       "Anything else …?"       after a refusal, to keep the conversation going
+      followup                 "Still stuck? Contact …", sent by the widget as its own short message after the
+                               answer: on partial answers, and on normal answers from the 3rd question of a chat
+    far_off: nothing in the docs is even close (the search found nothing related): the reply is only "This isn't
+    covered in the KSL documentation." + "Anything else …?", with no email help, since the helpdesk can't help with
+    e.g. booking a room either.
+    intent: a greeting / thanks / correction / vague message the app answered itself (intents.py): sent as it is.
     question_number counts the visitor's questions in this chat, this one included."""
     answer = answer.strip()
+    if intent:
+        return {"reply": answer, "model_answer": answer, "kind": "clarify", "system": "general", "sources": [],
+                "email_tips": [], "followup": ""}
     kind = answer_kind(answer)
     system = "general" if kind == "refusal" else answer_system(answer, chunk_systems, question)
+    if kind == "refusal" and far_off:
+        text = FAR_OFF_REPLY + "\n\n" + MORE_HELP
+        if first_reply:
+            text = "Hi! " + text
+        return {"reply": text, "model_answer": answer, "kind": "refusal", "system": "general", "sources": [],
+                "email_tips": [], "followup": ""}
     text = answer
     if first_reply:
         text = ("Hi! " + text) if text[:1].isalnum() else ("Hi!\n\n" + text)
+    followup = ""
     if kind == "partial" or (kind == "answer" and question_number >= HELPDESK_FROM_QUESTION):
-        text += "\n\n" + helpdesk_line(system)
+        followup = helpdesk_line(system)
     tips = EMAIL_TIPS if kind in ("partial", "refusal") else []
     if tips:
         text += "\n\nWhat to include in the email:\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(tips, 1))
     if kind == "refusal":
         text += "\n\n" + MORE_HELP
     return {"reply": text, "model_answer": answer, "kind": kind, "system": system,
-            "sources": sources(answer), "email_tips": tips}
+            "sources": sources(answer), "email_tips": tips, "followup": followup}

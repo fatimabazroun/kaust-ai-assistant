@@ -21,7 +21,7 @@
  *   - Dark by default, with a light/dark switch in the header (remembered in this browser).
  *
  * Options for KSLChat.init: apiUrl (required), theme ("dark" | "light"), suggestions (starter questions),
- * teaser (text, or false for none), idleAskMs, idleEndMs.
+ * teaser (text, or false for none), searchingText (shown while searching), idleAskMs, idleEndMs.
  *
  * No libraries: plain JavaScript; everything is drawn inside a shadow root so the docs site's CSS and the widget's
  * CSS never affect each other. Only text the server checked is ever shown as HTML; streamed text is plain text.
@@ -207,7 +207,7 @@
     ".bot .bubble{background:var(--surface);border-bottom-left-radius:6px}",
     ".row.bot{gap:8px;align-items:flex-end}",
     ".row.bot .who{width:34px;height:34px;flex:none}",
-    ".row.bot .who.still{opacity:.85}",
+    ".row.bot .who.still:empty{visibility:hidden}",
     ".bubble.streaming{white-space:pre-wrap}",
     ".bubble p{margin:0 0 8px}.bubble p:last-child{margin-bottom:0}",
     ".bubble ol,.bubble ul{margin:4px 0 8px;padding-left:20px}",
@@ -237,8 +237,9 @@
     ".card:hover{border-color:var(--accent);border-left-color:var(--gold)}",
     ".card svg{width:16px;height:16px;flex:none;margin-top:1px;color:var(--accent-text)}",
     ".card .t{font-weight:600}.card .s{color:var(--muted)}",
-    ".tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px;",
+    ".tag{display:inline-block;white-space:nowrap;font-size:11px;padding:0 7px;border-radius:999px;margin-left:8px;",
     "  border:1px solid var(--border-strong);color:var(--accent-text);font-weight:500}",
+    ".followup .bubble{font-size:13px;color:var(--muted);background:none;border:1px solid var(--border);padding:7px 12px}",
     ".nudge .bubble{border:1px dashed var(--border);background:none;color:var(--muted)}",
     ".draft-btn{margin-top:10px;border:1px solid var(--accent);background:none;color:var(--accent-text);",
     "  border-radius:12px;padding:7px 12px;cursor:pointer;font-size:13px}",
@@ -246,7 +247,7 @@
     ".form label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}",
     ".form input,.form select,.form textarea{width:100%;border:1px solid var(--border);border-radius:10px;",
     "  padding:7px 9px;font-size:13px;background:var(--bg);color:var(--text)}",
-    ".form .go,.mail{align-self:flex-start;border:none;background:var(--accent);color:var(--on-accent);",
+    ".form .go,.mail,.bubble a.mail{align-self:flex-start;border:none;background:var(--accent);color:var(--on-accent);",
     "  border-radius:12px;padding:8px 13px;cursor:pointer;font-weight:600;text-decoration:none;display:inline-block}",
     ".foot{display:flex;align-items:flex-end;gap:8px;margin:0 12px 12px;padding:6px 6px 6px 14px;",
     "  border:1px solid var(--border);border-radius:20px;background:var(--surface)}",
@@ -284,6 +285,8 @@
       .filter(function (q) { return typeof q === "string" && q.trim(); })
       .slice(0, 6).map(function (q) { return q.trim().slice(0, 200); });
     var teaserText = opts.teaser === false ? "" : (typeof opts.teaser === "string" ? opts.teaser : "Any questions? Ask me.");
+    // shown (with moving dots) while the docs are searched, before the answer starts
+    var searchingText = typeof opts.searchingText === "string" ? opts.searchingText : "Looking through the KSL docs";
     var IDLE_ASK = opts.idleAskMs || 2 * 60 * 1000, IDLE_END = opts.idleEndMs || 5 * 60 * 1000;
 
     var host = document.createElement("div");
@@ -374,7 +377,18 @@
         });
       });
     }
-    function stillFace(who) { who.classList.add("still"); builtinAvatar(who); }
+    function stillFace(who) {
+      // Earlier replies keep a still BoopFace: a copy of the face as it looks now, without the animation.
+      // Rows that never had a live face (greeting, follow-ups) keep the same spacing, without a face.
+      who.classList.add("still");
+      var face = who.querySelector("boop-face");
+      if (!face || !face.shadowRoot) { who.textContent = ""; return; }
+      var snap = document.createElement("div");
+      snap.className = "snap";
+      snap.setAttribute("style", (face.getAttribute("style") || "") + ";display:block;width:100%;height:100%");
+      snap.attachShadow({ mode: "open" }).innerHTML = face.shadowRoot.innerHTML;
+      who.replaceChildren(snap);
+    }
     function addRow(role, html, extraClass, live) {
       var row = document.createElement("div");
       row.className = "row " + role + (extraClass ? " " + extraClass : "");
@@ -409,7 +423,7 @@
         if (!s || !linkAllowed(s.url)) return;             // only KSL / KAUST pages become cards
         var a = document.createElement("a");
         a.className = "card"; a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        a.innerHTML = ICON.doc + '<span><span class="t"></span><span class="tagbox"></span><br><span class="s"></span></span>';
+        a.innerHTML = ICON.doc + '<span><span class="t"></span><br><span class="s"></span><span class="tagbox"></span></span>';
         a.querySelector(".t").textContent = s.title || "Documentation page";
         var where = s.section ? s.section : new URL(s.url).hostname;
         a.querySelector(".s").textContent = where;
@@ -480,11 +494,13 @@
       if (!history.length) return;
       timers.push(setTimeout(function () {
         if (!isOpen() || busy) return;
-        addRow("bot", render("Are you still there? Ask another question, or close the chat when you're done."), "nudge");
+        addRow("bot", render("Are you still there? Ask another question, or close the chat when you're done."), "nudge", true);
+        setFace("nudge");
         timers.push(setTimeout(function () {
           if (!isOpen() || busy) return;
           endChat();
-          addRow("bot", render("This chat ended because it was quiet for a while. Ask a new question any time."), "nudge");
+          addRow("bot", render("This chat ended because it was quiet for a while. Ask a new question any time."), "nudge", true);
+          setFace("ended");
         }, IDLE_END));
       }, IDLE_ASK));
     }
@@ -535,11 +551,16 @@
     // ----- asking: stream the answer, fall back to one reply -----
     function finishAnswer(bubble, text, j) {
       showReply(bubble, j.reply, j.sources);
-      if (j.kind === "partial" || j.kind === "refusal") emailForm(bubble);
+      if (j.email_tips && j.email_tips.length) emailForm(bubble);
       history.push({ role: "user", content: text },
                    { role: "assistant", content: j.reply, sig: j.sig, sources: j.sources });
       save();
       setFace(j.kind === "refusal" ? "refused" : "done");
+      if (j.followup) {
+        setTimeout(function () {
+          if (isOpen() && history.length) { addRow("bot", render(String(j.followup)), "followup"); scroll(); }
+        }, 1200);
+      }
       clearTimeout(doneTimer);
       doneTimer = setTimeout(function () { setFace("idle"); }, 2500);
     }
@@ -601,9 +622,9 @@
       if (!text || busy) return;
       busy = true; send.disabled = true; input.value = ""; input.style.height = "";
       clearTimers();
-      root.querySelectorAll(".starters, .nudge").forEach(function (el) { el.remove(); });
+      root.querySelectorAll(".starters, .nudge").forEach(function (el) { if (el.contains(liveWho)) liveWho = null; el.remove(); });
       addRow("user", esc(text));
-      var bubble = addRow("bot", '<span class="typing">Searching the documentation</span>', "", true);
+      var bubble = addRow("bot", '<span class="typing">' + esc(searchingText) + '</span>', "", true);
       setFace("thinking");
       var body = JSON.stringify({ message: text, history: history.slice(-20).map(function (t) {
         return t.role === "user" ? { role: "user", content: t.content } : { role: "assistant", content: t.content, sig: t.sig || "" };
