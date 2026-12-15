@@ -66,7 +66,10 @@ services:
     profiles: [vllm]
     restart: unless-stopped
     env_file: .env
+    # 8-bit (fp8) by default: ~28 GB of weights, same quality in the benchmark. For full precision remove the two
+    # --quantization items and give vLLM an 80 GB GPU of its own (--gpu-memory-utilization 0.90).
     command: ["--model", "Qwen/Qwen3.8-27B", "--served-model-name", "qwen3.8-27b", "--max-model-len", "16384",
+              "--quantization", "fp8", "--max-num-seqs", "16",
               "--gpu-memory-utilization", "0.60", "--port", "8001"]
     environment:
       HF_HOME: /cache/hf

@@ -42,11 +42,11 @@ class Settings:
     top_k: int = 5
     candidates: int = 50
     refuse_below: float = None        # quick refusal: best reranker score below this -> refuse without the model
-    backend: str = "hf"
+    backend: str = "vllm"
     model: str = "Qwen/Qwen3.8-27B"
     model_revision: str = "main"
     adapter: str = ""
-    system_prompt: str = "system_prompt"   # which instructions in prompts/ (system_prompt.txt is the chosen one)
+    system_prompt: str = "system_prompt_scope"   # which instructions in prompts/ (system_prompt.txt is the chosen one)
     max_new_tokens: int = 1024
     vllm_url: str = "http://127.0.0.1:8001/v1"
     vllm_model: str = "qwen3.8-27b"
@@ -77,7 +77,7 @@ class Settings:
         def pick(var, section, key, default):
             return env(var) if env(var) is not None else section.get(key, default)
 
-        backend = pick("KSL_BACKEND", m, "backend", "hf")
+        backend = pick("KSL_BACKEND", m, "backend", "vllm")
         if env("KSL_FAKE_ENGINE") == "1":            # the old switch still works for tests
             backend = "fake"
         return cls(

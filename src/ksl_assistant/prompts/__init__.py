@@ -7,7 +7,8 @@
 
   system_prompt_scope.txt   the same, plus one rule: questions about other organisations' computers or services
                       or personal devices get the exact refusal sentence. Being tested (14 Dec 2026) after the vLLM
-                      test answered a KACST question; use it only if the 200-question benchmark shows no loss.
+                      test answered a KACST question. Chosen on 15 Dec 2026: the 200-question benchmark showed no
+                      loss (correctness 0.737, faithfulness 0.964, 0 wrong refusals). The chatbot uses this one.
 
 load("system_prompt") returns a prompt's text. Libraries: pathlib (built in).
 """

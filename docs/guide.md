@@ -123,7 +123,8 @@ and saves it as `data/faq/faq.json`. Only that approved list is ever shown.
 | **Streaming as plain text, then the checked reply** | The visitor sees text within seconds instead of waiting up to ~80 s, and every safety check still runs on the finished answer | — |
 | **New collection + alias switch + check** for docs updates | The chatbot never sees a half-built index; a bad build is never switched to; going back is one alias move | Update tests on Ibex, 14 Dec 2026 |
 | **Approved monthly list** | Shows what people really ask, without showing anyone's own words | — |
-| **Model backends hf and vllm** | hf is how everything was tested (one A100); vLLM is faster and serves several people at once for the deployment | — |
+| **vLLM, 8-bit (fp8)** for the answer model | Same quality as the 4-bit in-process model and full-precision vLLM (all four within the judges' variation), faster than the in-process model, half the memory of full precision, and answers several people at once. Full precision is one setting away (a little faster, needs an 80 GB GPU) | 200-question benchmark, 15 Dec 2026 (below) |
+| **Scope rule in the instructions** (`system_prompt_scope.txt`) | Questions about other organisations or personal devices get the refusal sentence; no loss on the 200 questions | Same benchmark |
 
 ## Results
 
@@ -136,6 +137,20 @@ and saves it as `data/faq/faq.json`. Only that approved list is ever shown.
 | Fine-tuned round 2, final instructions | 12 / 200 | 0.547 | 0.939 |
 | Fine-tuned round 2, asks "Ibex or Shaheen III?" | 44 / 200 | 0.449 | 0.949 |
 | Fine-tuned round 1 | 83 / 200 | 0.328 | 0.936 |
+
+**Answer-model setup (200 benchmark questions, all scored with the same judges, 15 Dec 2026):**
+
+| | 4-bit in process (13 Dec setup) | vLLM full precision | vLLM full precision + scope rule | **vLLM 8-bit (chosen)** |
+|---|---|---|---|---|
+| Wrong refusals | 0 / 183 | 0 / 183 | 0 / 183 | **0 / 183** |
+| Correctness | 0.737 | 0.730 | 0.737 | **0.748** |
+| Faithfulness | 0.968 | 0.961 | 0.964 | **0.961** |
+| Out-of-scope refused | 1 / 16 | 3 / 16 | 3 / 16 | **4 / 16** |
+| Median seconds per answer | 23.3 | 14.2 | 14.4 | **18.4** |
+
+The differences in correctness and faithfulness are within the judges' variation (about ±0.02). The 13 Dec figures
+of 0.650 / 0.937 came from the older single-score judges and are not comparable with these. vLLM ran in "eager" mode
+on Ibex (no CUDA compiler on the compute nodes); on a server with one it is faster still.
 
 **Chatbot on Ibex (A100 80 GB, 4-bit, one question at a time):** models ready in 50 s; answers in 7–78 s; 6 of 6
 test questions correct (including a follow-up rewritten to name Shaheen III); 40 of 40 out-of-scope questions
