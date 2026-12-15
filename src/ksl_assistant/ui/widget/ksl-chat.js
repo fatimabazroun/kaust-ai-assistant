@@ -134,13 +134,16 @@
     return { setState: function (state) { el.setAttribute("data-state", state); } };
   }
   function makeAvatar(el, size) {
-    // Start with the simple face; switch to BoopFace once it has loaded (keeps the current state).
-    var current = builtinAvatar(el), state = "idle";
+    // BoopFace (3D); the simple flat face only if BoopFace cannot load. Keeps the state set while loading.
+    var state = "idle", current = { setState: function () {} };
+    el.setAttribute("data-face", "1");
     if (window.KSLBoopFace && window.KSLBoopFace.ready) {
       window.KSLBoopFace.ready.then(function () {
         var a = window.KSLBoopFace.create(el, size);
         if (a) { current = a; a.setState(state); }
-      }).catch(function () { /* BoopFace unavailable: keep the simple face */ });
+      }).catch(function () { current = builtinAvatar(el); });
+    } else {
+      current = builtinAvatar(el);
     }
     return { setState: function (s) { state = s; current.setState(s); } };
   }
@@ -182,8 +185,7 @@
     "  opacity:0;transform:translateY(12px) scale(.98);transform-origin:bottom right;visibility:hidden;",
     "  transition:opacity .2s,transform .2s,visibility 0s .2s}",
     ".panel.open{opacity:1;transform:none;visibility:visible;transition:opacity .2s,transform .2s}",
-    ".head{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px}",
-    ".head .face{width:40px;height:40px;flex:none}",
+    ".head{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 18px}",
     ".head .title{font-weight:600;font-size:15px}.head .sub{font-size:12px;color:var(--muted)}",
     ".head .actions{margin-left:auto;display:flex;gap:2px}",
     ".icon{border:none;background:none;cursor:pointer;color:var(--muted);width:32px;height:32px;border-radius:10px;",
@@ -314,7 +316,7 @@
       '<div class="teaser" role="status"><span class="ttext"></span>' +
       '<button class="tclose" type="button" aria-label="Hide this message">&times;</button></div>' +
       '<section class="panel" role="dialog" aria-label="' + NAME + '" aria-hidden="true">' +
-      '  <div class="head"><div class="face"></div>' +
+      '  <div class="head">' +
       '    <div><div class="title">' + NAME + '</div></div>' +
       '    <div class="actions">' +
       '      <button class="icon theme" type="button"></button>' +
@@ -332,7 +334,7 @@
     var launcher = $(".launcher"), panel = $(".panel"), msgs = $(".msgs"), input = $("textarea"), send = $(".send");
     var teaser = $(".teaser"), themeBtn = $(".theme");
     var launcherFace = makeAvatar(launcher, 64);
-    makeAvatar($(".head .face"), 40);              // the header face stays calm; the live one is next to the answer
+    // no face in the header: the assistant's face lives in the conversation, next to its replies
     var liveFace = null, liveWho = null;
     var history = load();
     var busy = false, faqPromise = null, timers = [], doneTimer = null;
@@ -382,7 +384,8 @@
       // Earlier replies keep the same 3D BoopFace, standing still (motion="reduce": no blinking or moving).
       // Rows that never had a live face (follow-up messages) keep the same spacing, without a face.
       who.classList.add("still");
-      if (!who.querySelector("boop-face") || !window.KSLBoopFace) { who.textContent = ""; return; }
+      if (who.getAttribute("data-face") !== "1") { who.textContent = ""; return; }
+      if (!window.KSLBoopFace || who.querySelector("svg")) return;     // BoopFace unavailable: keep the flat face
       var face = document.createElement("boop-face");
       face.setAttribute("size", "34");
       face.setAttribute("skin", "915");
