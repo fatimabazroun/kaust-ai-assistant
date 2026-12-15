@@ -21,7 +21,7 @@
  *   - Dark by default, with a light/dark switch in the header (remembered in this browser).
  *
  * Options for KSLChat.init: apiUrl (required), theme ("dark" | "light"), suggestions (starter questions),
- * teaser (text, or false for none), searchingText (shown while searching), idleAskMs, idleEndMs.
+ * teaser (text, or false for none), searchingText (shown while searching; default "Reading the KSL docs"), thinkMs (least time the thinking face shows, 1500), idleAskMs, idleEndMs.
  *
  * No libraries: plain JavaScript; everything is drawn inside a shadow root so the docs site's CSS and the widget's
  * CSS never affect each other. Only text the server checked is ever shown as HTML; streamed text is plain text.
@@ -286,7 +286,8 @@
       .slice(0, 6).map(function (q) { return q.trim().slice(0, 200); });
     var teaserText = opts.teaser === false ? "" : (typeof opts.teaser === "string" ? opts.teaser : "Any questions? Ask me.");
     // shown (with moving dots) while the docs are searched, before the answer starts
-    var searchingText = typeof opts.searchingText === "string" ? opts.searchingText : "Looking through the KSL docs";
+    var THINK_MS = typeof opts.thinkMs === "number" ? opts.thinkMs : 1500;
+    var searchingText = typeof opts.searchingText === "string" ? opts.searchingText : "Reading the KSL docs";
     var IDLE_ASK = opts.idleAskMs || 2 * 60 * 1000, IDLE_END = opts.idleEndMs || 5 * 60 * 1000;
 
     var host = document.createElement("div");
@@ -378,16 +379,16 @@
       });
     }
     function stillFace(who) {
-      // Earlier replies keep a still BoopFace: a copy of the face as it looks now, without the animation.
-      // Rows that never had a live face (greeting, follow-ups) keep the same spacing, without a face.
+      // Earlier replies keep the same 3D BoopFace, standing still (motion="reduce": no blinking or moving).
+      // Rows that never had a live face (follow-up messages) keep the same spacing, without a face.
       who.classList.add("still");
-      var face = who.querySelector("boop-face");
-      if (!face || !face.shadowRoot) { who.textContent = ""; return; }
-      var snap = document.createElement("div");
-      snap.className = "snap";
-      snap.setAttribute("style", (face.getAttribute("style") || "") + ";display:block;width:100%;height:100%");
-      snap.attachShadow({ mode: "open" }).innerHTML = face.shadowRoot.innerHTML;
-      who.replaceChildren(snap);
+      if (!who.querySelector("boop-face") || !window.KSLBoopFace) { who.textContent = ""; return; }
+      var face = document.createElement("boop-face");
+      face.setAttribute("size", "34");
+      face.setAttribute("skin", "915");
+      face.setAttribute("motion", "reduce");
+      face.setAttribute("wake-on", "manual");
+      who.replaceChildren(face);
     }
     function addRow(role, html, extraClass, live) {
       var row = document.createElement("div");
@@ -629,16 +630,30 @@
       var body = JSON.stringify({ message: text, history: history.slice(-20).map(function (t) {
         return t.role === "user" ? { role: "user", content: t.content } : { role: "assistant", content: t.content, sig: t.sig || "" };
       }), greet: false });
-      var raw = "", started = false;
-      askStream(body, function (piece) {
-        raw += piece;
+      // The thinking face (eyes crossing) shows for at least THINK_MS, even when the docs are found quickly,
+      // so it is seen; the answer text then starts streaming with the speaking face.
+      var raw = "", started = false, finished = false, held = null, holdUntil = Date.now() + THINK_MS;
+      function show() {
+        held = null;
+        if (finished) return;
         if (!started) { started = true; bubble.classList.add("streaming"); setFace("replying"); }
         bubble.textContent = streamedText(raw);             // plain text only while streaming
         scroll();
+      }
+      askStream(body, function (piece) {
+        raw += piece;
+        if (Date.now() >= holdUntil) show();
+        else if (!held) held = setTimeout(show, holdUntil - Date.now());
       })
         .catch(function (e) { if (e && e.fallback && !started) return askOnce(body); throw e; })
-        .then(function (j) { finishAnswer(bubble, text, j); })
-        .catch(function (e) { failAnswer(bubble, e && e.message); })
+        .then(function (j) {
+          var wait = Math.max(0, holdUntil - Date.now());
+          return new Promise(function (ok) { setTimeout(ok, wait); }).then(function () {
+            finished = true; clearTimeout(held);
+            finishAnswer(bubble, text, j);
+          });
+        })
+        .catch(function (e) { finished = true; clearTimeout(held); failAnswer(bubble, e && e.message); })
         .then(function () {
           busy = false; send.disabled = false;
           if (!isOpen()) { endChat(); return; }               // closed while answering: nothing is kept

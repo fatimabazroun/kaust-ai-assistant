@@ -45,12 +45,19 @@ def test_refusal():
         assert j["kind"] == "refusal" and j["email_tips"] == [] and "Anything else" in j["reply"]
 
 
-def test_small_talk_skips_the_docs():
+def test_not_a_question_is_never_answered():
     with client() as c:
-        j = c.post("/chat", json={"message": "i am stuck"}).json()
-        assert j["kind"] == "clarify" and j["reply"].startswith("What are you stuck on?") and j["sources"] == []
+        for m in ("i am stuck", "no", "hi"):
+            j = c.post("/chat", json={"message": m}).json()
+            assert j["kind"] == "clarify" and j["reply"] == "How can I help you?" and j["sources"] == [], m
         j = c.post("/chat", json={"message": "no, that's not what I meant"}).json()
-        assert j["kind"] == "clarify" and "What did you mean?" in j["reply"]
+        assert j["reply"] == "Sorry about that. What did you mean?"
+    with client() as c:
+        j = c.post("/chat", json={"message": "thanks"}).json()
+        assert j["reply"].startswith("You're welcome")
+        # streaming: the same short reply, no answer text streamed
+        r = c.post("/chat/stream", json={"message": "no"})
+        assert "How can I help you?" in r.text and "delta" not in r.text
 
 
 def test_validation():

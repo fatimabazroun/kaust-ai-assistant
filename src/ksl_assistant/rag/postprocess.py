@@ -9,7 +9,7 @@ import re
 
 REFUSAL = "This isn't covered in the KSL documentation. Please contact help@hpc.kaust.edu.sa and the team can help."
 MORE_HELP = "Anything else you need help with?"      # after a refusal (neutral voice, no system names)
-HELPDESK_FROM_QUESTION = 3        # normal answers get the "Still stuck?" line from the 3rd question of a chat
+HELPDESK_EVERY = 3                # "Still stuck? Contact …" comes after several rounds: the 3rd, 6th, 9th … question
 IBEX_HELP = "ibex@hpc.kaust.edu.sa"
 GENERAL_HELP = "help@hpc.kaust.edu.sa"
 
@@ -107,11 +107,11 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
                                helpdesk email); the widget offers to draft that email
       "Anything else …?"       after a refusal, to keep the conversation going
       followup                 "Still stuck? Contact …", sent by the widget as its own short message after the
-                               answer: on partial answers, and on normal answers from the 3rd question of a chat
+                               answer: on answers to the 3rd, 6th, 9th … question of a chat
     far_off: nothing in the docs is even close (the search found nothing related): the reply is only "This isn't
     covered in the KSL documentation." + "Anything else …?", with no email help, since the helpdesk can't help with
     e.g. booking a room either.
-    intent: a greeting / thanks / correction / vague message the app answered itself (intents.py): sent as it is.
+    intent: a message that was not a question (graph.py, the understand step): the app's short reply, sent as it is.
     question_number counts the visitor's questions in this chat, this one included."""
     answer = answer.strip()
     if intent:
@@ -129,7 +129,7 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
     if first_reply:
         text = ("Hi! " + text) if text[:1].isalnum() else ("Hi!\n\n" + text)
     followup = ""
-    if kind == "partial" or (kind == "answer" and question_number >= HELPDESK_FROM_QUESTION):
+    if kind in ("answer", "partial") and question_number % HELPDESK_EVERY == 0:
         followup = helpdesk_line(system)
     tips = EMAIL_TIPS if kind in ("partial", "refusal") else []
     if tips:

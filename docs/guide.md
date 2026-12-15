@@ -34,7 +34,7 @@ checks: size limits, rate limit, signed history only, control tokens removed    
            (streamed to the widget word by word)
    ▼
 3. finish: leak check, link allow-list, "Hi!" on the first reply, the helpdesk line
-           for the right system (partial answers; normal answers from the 3rd question),
+           for the right system (its own message, every 3rd question),
            email tips and "Anything else you need help with?" for refusals,
            source cards (page title, section, system), signature                      api/app.py, rag/postprocess.py
    ▼
@@ -58,8 +58,13 @@ real questions was 0.62 (median 0.998), off-topic questions had a median of 0.15
 and 27 of the 40 off-topic questions are refused at once (the other 13 are still refused by the model). Measure it
 again after large docs changes (`CALIBRATE=1` in the Ibex job).
 
-**"Still stuck?"** Normal answers get the helpdesk line from the 3rd question of a chat on (by then the visitor may be
-stuck); partial answers always get it; refusals already name the helpdesk.
+**"Still stuck?"** After several rounds (the 3rd, 6th, 9th … question of a chat) the widget sends "Still stuck? Contact
+…" as its own short message after the answer, not inside it. Refusals already name the helpdesk.
+
+**Not a question.** Messages like "no", "i am stuck" or "hmm" are never answered from the docs. The model reads each
+follow-up (and short first messages) and either rewrites it as a question or labels it as not a question; the app
+then replies "How can I help you?" (or "You're welcome…" for thanks, "Sorry about that. What did you mean?" for "not
+what I meant"). The model decides, there is no list of phrases.
 
 ## How the docs reach the assistant
 

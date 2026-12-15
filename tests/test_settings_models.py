@@ -121,6 +121,9 @@ def test_graph_quick_refusal_skips_the_model():
                     "chunk_keys": ["k"], "chunk_systems": ["Ibex"], "user_message": "m", "search_ms": 1}
 
         def generate(self, msgs, max_new_tokens=None):
+            if msgs[-1]["content"].startswith("Rewrite"):      # the understand step: a question, kept as it is
+                return {"text": msgs[-1]["content"].rsplit("Last message:", 1)[-1].strip(), "truncated": False,
+                        "ms": 1}
             Engine.calls += 1
             return {"text": "On Ibex, x.", "truncated": False, "ms": 1}
 
@@ -135,12 +138,3 @@ def test_graph_quick_refusal_skips_the_model():
     assert events[-1][1]["answer"] == REFUSAL and not [e for e in events if e[0] == "delta"] and Engine.calls == 0
     assert run("how do I cancel a job?", [])["answer"] == "On Ibex, x." and Engine.calls == 1
 
-
-def test_intents():
-    from ksl_assistant.rag.intents import classify
-    for m, want in (("i am stuck", "vague"), ("help", "vague"), ("still not working", "vague"), ("hi", "greeting"),
-                    ("thanks!", "thanks"), ("no its not what i meant", "correction")):
-        assert classify(m)[0] == want, m
-    for m in ("im stuck submitting a gpu job on ibex", "how do i cancel a slurm job?", "my job failed",
-              "can i book a room?", "do you have it on ibex?", "quota"):
-        assert classify(m) is None, m

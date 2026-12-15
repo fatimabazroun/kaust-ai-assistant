@@ -38,10 +38,12 @@ def test_first_reply_and_helpdesk():
     assert r3["reply"].startswith("On Ibex") and "Still stuck?" not in r3["reply"]
     assert r3["followup"] == "Still stuck? Contact ibex@hpc.kaust.edu.sa"
     assert finish(IBEX, False, question_number=2)["followup"] == ""
+    assert finish(IBEX, False, question_number=4)["followup"] == ""              # not every answer: every 3 rounds
+    assert finish(IBEX, False, question_number=6)["followup"].startswith("Still stuck?")
 
 
 def test_both_systems_helpdesk():
-    r = finish(BOTH, first_reply=False, question_number=4)
+    r = finish(BOTH, first_reply=False, question_number=6)
     assert "ibex@hpc.kaust.edu.sa (Ibex) or help@hpc.kaust.edu.sa (Shaheen III)" in r["followup"]
 
 
@@ -53,8 +55,9 @@ def test_refusal_has_tips_and_no_extra_line():
 
 
 def test_partial_has_tips():
-    r = finish(PARTIAL, first_reply=False)                        # partial answers: helpdesk line every time
+    r = finish(PARTIAL, first_reply=False, question_number=3)
     assert r["kind"] == "partial" and r["followup"].startswith("Still stuck?") and r["email_tips"]
+    assert finish(PARTIAL, first_reply=False, question_number=2)["followup"] == ""
 
 
 def test_code_block_first():
@@ -93,6 +96,6 @@ def test_far_off_refusal_is_short():
 
 
 def test_small_talk_is_sent_as_is():
-    r = finish("What are you stuck on?", first_reply=True, intent="vague")
-    assert r == {"reply": "What are you stuck on?", "model_answer": "What are you stuck on?", "kind": "clarify",
+    r = finish("How can I help you?", first_reply=True, intent="none")
+    assert r == {"reply": "How can I help you?", "model_answer": "How can I help you?", "kind": "clarify",
                  "system": "general", "sources": [], "email_tips": [], "followup": ""}

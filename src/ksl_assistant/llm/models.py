@@ -131,6 +131,13 @@ class FakeModel:
         if last.startswith("Rewrite"):            # the follow-up rewrite step
             conv = last.split("Conversation:", 1)[-1].rsplit("Last message:", 1)[0].lower()
             msg = last.rsplit("Last message:", 1)[-1].strip()
+            low = msg.lower().strip(" .!?")
+            if low in ("no", "yes", "hmm", "i am stuck", "help", "hi"):            # stands in for the model's judgment
+                return {"text": "NONE", "truncated": False, "ms": 0}
+            if low.startswith("thank"):
+                return {"text": "THANKS", "truncated": False, "ms": 0}
+            if "not what i meant" in low:
+                return {"text": "NOTMEANT", "truncated": False, "ms": 0}
             if "shaheen" in conv and "shaheen" not in msg.lower():
                 msg += " on Shaheen III"
             return {"text": msg, "truncated": False, "ms": 0}
