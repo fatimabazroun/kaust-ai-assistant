@@ -51,8 +51,12 @@ if [ "$PHASE" = "answers" ]; then
     QDRANT_SIF=${QDRANT_SIF:-/ibex/user/$USER/containers/qdrant-v1.19.1.sif}
     QDRANT_DATA=${QDRANT_DATA:-/ibex/user/$USER/qdrant_storage/index_update/ksl_docs}
     export KSL_COLLECTION=${KSL_COLLECTION:-ksl_docs}
+    # keys for this job only (other jobs on the node can reach 127.0.0.1); see serve_chatbot.sbatch
+    export QDRANT_API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(24))")
+    export VLLM_API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(24))")
     QPORT=$(free_port); GPORT=$(free_port)
     singularity run --pwd /qdrant --writable-tmpfs --env QDRANT__TELEMETRY_DISABLED=true \
+        --env QDRANT__SERVICE__API_KEY="$QDRANT_API_KEY" \
         --env QDRANT__SERVICE__HTTP_PORT=$QPORT --env QDRANT__SERVICE__GRPC_PORT=$GPORT \
         -B "$QDRANT_DATA:/qdrant/storage" "$QDRANT_SIF" > "logs/slurm/qdrant-$SLURM_JOB_ID.log" 2>&1 &
     PIDS+=($!)
@@ -74,7 +78,7 @@ if [ "$PHASE" = "answers" ]; then
         ) > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
         PIDS+=($!)
         for i in $(seq 1 120); do
-            curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null 2>&1 && break
+            curl -fs "http://127.0.0.1:$VPORT/health" >/dev/null 2>&1 && break
             kill -0 "${PIDS[-1]}" 2>/dev/null || { echo "ERROR: vLLM stopped; see logs/slurm/vllm-$SLURM_JOB_ID.log"; exit 1; }
             sleep 10
         done

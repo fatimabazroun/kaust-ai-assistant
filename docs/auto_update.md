@@ -14,6 +14,10 @@ push to docs repo -> GitHub Actions workflow -> self-hosted runner on the chatbo
 2. **Chunks.** The docs are split into chunks exactly as in the experiments (Sphinx chunks with section labels).
 3. **Compare.** New, changed and removed chunks are counted. If the docs changed but no chunk did, the live index
    stays and only the commit is recorded.
+3b. **Security scan** of new and changed chunks. Real keys and tokens are replaced with `[REDACTED]` and listed (also
+   remove them from the docs). Text that reads like instructions to the model ("ignore previous instructions",
+   chat control tokens) stops the update before anything is indexed; a person reads the listed chunks and, if they
+   are fine, runs the update again with `--accept-flagged`. (None of the current 156 docs files trips either check.)
 4. **New collection.** A new Qdrant collection is built (`ksl_docs_<date>_<time>`). Unchanged chunks copy their
    vectors from the live collection, so only new and changed ones are embedded.
 5. **Check.** The retrieval check questions are searched in the new collection. If it finds clearly fewer facts than

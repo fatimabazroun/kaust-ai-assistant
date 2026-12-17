@@ -29,10 +29,10 @@ class HFModel:
         bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
                                  bnb_4bit_compute_dtype=torch.bfloat16)
         try:                                   # transformers 5 calls it dtype; 4.x called it torch_dtype
-            model = AutoModelForCausalLM.from_pretrained(name, quantization_config=bnb, dtype=torch.bfloat16,
+            model = AutoModelForCausalLM.from_pretrained(name, quantization_config=bnb, dtype=torch.bfloat16, use_safetensors=True,
                                                          device_map={"": 0}, revision=revision)
         except TypeError:
-            model = AutoModelForCausalLM.from_pretrained(name, quantization_config=bnb, torch_dtype=torch.bfloat16,
+            model = AutoModelForCausalLM.from_pretrained(name, quantization_config=bnb, torch_dtype=torch.bfloat16, use_safetensors=True,
                                                          device_map={"": 0}, revision=revision)
         if adapter:
             from peft import PeftModel
@@ -95,8 +95,12 @@ class VLLMModel:
         body = {"model": self.model, "messages": messages, "temperature": 0,
                 "max_tokens": max_new_tokens or self.max_new_tokens, "stream": stream,
                 "chat_template_kwargs": {"enable_thinking": False}}
+        headers = {"Content-Type": "application/json"}
+        key = os.environ.get("VLLM_API_KEY", "")      # the vLLM server's key: other users on the node cannot use it
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
         return urllib.request.Request(self.url + "/chat/completions", data=json.dumps(body).encode(),
-                                      headers={"Content-Type": "application/json"}, method="POST")
+                                      headers=headers, method="POST")
 
     def generate(self, messages: list, max_new_tokens: int = None) -> dict:
         t0 = time.perf_counter()

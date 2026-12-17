@@ -20,9 +20,9 @@ class Qwen3Reranker:
         self.torch, self.device, self.batch_size, self.max_length = torch, device, batch_size, max_length
         self.tokenizer = AutoTokenizer.from_pretrained(name, padding_side="left", revision=revision)
         try:                                   # transformers 5 calls it dtype; 4.x called it torch_dtype
-            model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16, revision=revision)
+            model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16, revision=revision, use_safetensors=True)
         except TypeError:
-            model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=torch.bfloat16, revision=revision)
+            model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=torch.bfloat16, revision=revision, use_safetensors=True)
         self.model = model.to(device).eval()
         self.yes = self.tokenizer.convert_tokens_to_ids("yes")
         self.no = self.tokenizer.convert_tokens_to_ids("no")

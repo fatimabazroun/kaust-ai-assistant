@@ -34,6 +34,7 @@ cp .env.example docker/.env
 
 Fill in `docker/.env`:
 - `KSL_HISTORY_SECRET`: `openssl rand -hex 32` (keep it; changing it only makes open chats lose their earlier context)
+- `QDRANT_API_KEY` and `VLLM_API_KEY`: two more `openssl rand -hex 32` values (the search database and the model server answer only requests with these keys)
 - `KSL_MODEL_REVISION`: the Qwen3.8-27B commit on Hugging Face (pin it, so a model update never changes answers unseen)
 - `DOCS_PATH=/srv/ksl-docs`, `DOCS_SOURCE_SUBDIR=docs/source`
 - `KSL_ALLOWED_ORIGINS=https://docs.hpc.kaust.edu.sa`, `KSL_TRUST_PROXY=1`
@@ -123,6 +124,10 @@ the smoke test (and ideally the 200-question benchmark in the experiments repo) 
 |---|---|
 | Is it up? | `curl -s http://127.0.0.1:8000/health`; the container health check does the same |
 | Questions and answers (secrets removed, 90 days) | `logs/chatbot/chat_<date>.jsonl`; watch `kind` (refusal rate) and `flags` |
+| Weekly security check | `docker compose exec chatbot python -m ksl_assistant.insights.security_report --days 7` (injection-like questions, leaks caught, secrets removed, rate limits) |
+| A visitor reports a bad answer | Ask for the time, or the `X-Request-ID`; find its line in `logs/chatbot/chat_<date>.jsonl` (question, chunks, scores, flags) |
+| Before each code update | `pip-audit -r requirements.txt` for known vulnerabilities in the packages |
+| A docs update stopped as "flagged" | Read the chunks listed in `logs/update/last_summary.md`; if they are fine, rerun the update with `--accept-flagged` |
 | Last docs update | `logs/update/last_summary.md`, and the GitHub run page |
 | Go back to the previous docs build | [auto_update.md → Switching back](auto_update.md#switching-back-to-the-previous-build) |
 | Update the code | `git pull && cd docker && docker compose build && docker compose up -d chatbot` |

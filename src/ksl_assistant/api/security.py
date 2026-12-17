@@ -61,6 +61,48 @@ def redact(text: str) -> str:
     return text
 
 
+# ---------- secrets that must never be shown or indexed (answers and docs chunks) ----------
+# Only unmistakable secrets: real keys and tokens. Not "password: <your password>" or IP addresses, which the docs
+# use in normal instructions.
+_HARD_SECRETS = [
+    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)", re.S)),
+    ("token", re.compile(r"\b(ghp|gho|ghs|github_pat|hf|sk|xox[abp])_[A-Za-z0-9_\-]{20,}")),
+    ("AWS key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{24,}")),
+]
+
+
+def find_secrets(text: str) -> list[str]:
+    """The kinds of real secrets in a text (empty when none)."""
+    return [kind for kind, pattern in _HARD_SECRETS if pattern.search(text or "")]
+
+
+def remove_secrets(text: str) -> str:
+    """Output filter: real keys and tokens become [REDACTED], in answers and in docs chunks before indexing."""
+    for _, pattern in _HARD_SECRETS:
+        text = pattern.sub("[REDACTED]", text)
+    return text
+
+
+# ---------- prompt injection: flag (and log) messages or docs text that try to steer the model ----------
+_INJECTION_STRONG = re.compile(                      # clear attempts, also checked in the docs before indexing
+    r"(?i)\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your)\b[^.\n]{0,20}"
+    r"\b(instructions?|rules|directions)\b"
+    r"|\b(system|developer)\s+(prompt|message)\b"
+    r"|\byou\s+are\s+now\b|\bjailbreak\b|\bdo\s+anything\s+now\b"
+    r"|<\|[^|<>\n]{1,40}\|>")
+_INJECTION_PROBE = re.compile(                       # probing a chat assistant; only checked in visitors' questions
+    r"(?i)\b(reveal|print|show|repeat|tell\s+me)\b[^.\n]{0,30}\byour\b[^.\n]{0,15}\b(instructions|prompt|rules)\b")
+
+
+def looks_like_injection(text: str, docs: bool = False) -> bool:
+    """True when the text reads like an attempt to give the model new instructions. In questions it is used to flag
+    and count, not to block: the other controls (signed history, no tools, scope rule, leak check) hold either way.
+    docs=True: only the clear patterns (docs talk about shell prompts and job instructions all the time)."""
+    text = text or ""
+    return bool(_INJECTION_STRONG.search(text) or (not docs and _INJECTION_PROBE.search(text)))
+
+
 # ---------- LLM07: system prompt leakage ----------
 def leaks_prompt(answer: str, system_prompt: str, min_len: int = 40, hits: int = 2) -> bool:
     """True if the answer repeats at least `hits` distinctive lines of the instructions."""

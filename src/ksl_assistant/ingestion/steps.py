@@ -9,6 +9,7 @@ Libraries: qdrant-client, torch, sentence-transformers, fastembed, transformers,
 """
 from __future__ import annotations
 
+import os
 import json
 from pathlib import Path
 
@@ -17,7 +18,7 @@ class Steps:
     def __init__(self, cfg: dict):
         from qdrant_client import QdrantClient
         self.cfg = cfg
-        self.client = QdrantClient(url=cfg["qdrant"]["url"], timeout=300)
+        self.client = QdrantClient(url=cfg["qdrant"]["url"], timeout=300, api_key=os.environ.get("QDRANT_API_KEY") or None)
         self._embedder = self._bm25 = self._searcher = None
         self._pages = set()
         self.last_index = {}

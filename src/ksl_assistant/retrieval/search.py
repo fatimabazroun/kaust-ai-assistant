@@ -9,6 +9,7 @@ has to be reloaded when the index changes.
 
 Libraries: qdrant-client, torch (device), and hybrid.py / reranker.py.
 """
+import os
 import time
 
 from . import hybrid
@@ -22,7 +23,7 @@ class Searcher:
             device = "cuda" if torch.cuda.is_available() else "cpu"
         if client is None:
             from qdrant_client import QdrantClient
-            client = QdrantClient(url=qdrant_url, timeout=300)
+            client = QdrantClient(url=qdrant_url, timeout=300, api_key=os.environ.get("QDRANT_API_KEY") or None)
         self.client, self.collection, self.top_k, self.candidates = client, collection, top_k, candidates
         self.embedder = embedder or hybrid.load_embedder(device)
         self.embedder.encode_query(["warm-up"], normalize_embeddings=True)     # first GPU call is slow

@@ -57,8 +57,14 @@ python3 -c "import fastapi, uvicorn, langgraph, yaml, qdrant_client" \
 
 # Qdrant with the docs index (its own port, so it never clashes with another job on the node)
 [ -d "$QDRANT_DATA" ] || { echo "ERROR: no Qdrant data at $QDRANT_DATA"; exit 1; }
+# Keys for this job only: other users' jobs on the same GPU node can reach 127.0.0.1, so the search database and
+# the vLLM server only answer requests that carry these random keys (new ones every job, never written to disk).
+export QDRANT_API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(24))")
+export VLLM_API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(24))")
+
 QPORT=$(free_port); GPORT=$(free_port)
 singularity run --pwd /qdrant --writable-tmpfs --env QDRANT__TELEMETRY_DISABLED=true \
+    --env QDRANT__SERVICE__API_KEY="$QDRANT_API_KEY" \
     --env QDRANT__SERVICE__HTTP_PORT=$QPORT --env QDRANT__SERVICE__GRPC_PORT=$GPORT \
     -B "$QDRANT_DATA:/qdrant/storage" "$QDRANT_SIF" > "logs/slurm/qdrant-$SLURM_JOB_ID.log" 2>&1 &
 QPID=$!
@@ -103,11 +109,11 @@ if [ "$BACKEND" = "vllm" ]; then
     fi
     VPID=$!
     for i in $(seq 1 120); do
-        curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null 2>&1 && break
+        curl -fs "http://127.0.0.1:$VPORT/health" >/dev/null 2>&1 && break
         kill -0 $VPID 2>/dev/null || { echo "ERROR: vLLM stopped; see logs/slurm/vllm-$SLURM_JOB_ID.log"; exit 1; }
         sleep 10
     done
-    curl -fs "http://127.0.0.1:$VPORT/v1/models" >/dev/null || { echo "ERROR: vLLM did not start in 20 min"; exit 1; }
+    curl -fs "http://127.0.0.1:$VPORT/health" >/dev/null || { echo "ERROR: vLLM did not start in 20 min"; exit 1; }
     echo "vLLM $(head -1 "logs/slurm/vllm-$SLURM_JOB_ID.log" | grep -oE '^[0-9][0-9.]*' || echo) is up | $(date)"
     export KSL_BACKEND=vllm KSL_VLLM_URL="http://127.0.0.1:$VPORT/v1" KSL_VLLM_MODEL=qwen3.8-27b
 else

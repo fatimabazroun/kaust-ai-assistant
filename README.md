@@ -10,10 +10,10 @@ The research behind every choice (retrieval study, model comparison, fine-tuning
 | | |
 |---|---|
 | Search | Granite-Embedding-English-R2 + BM25, hybrid (RRF k = 2), 50 candidates, Qwen3-Reranker-4B, top 5 chunks |
-| Answer model | Qwen3.8-27B, reasoning off, with `src/ksl_assistant/prompts/system_prompt.txt` (not fine-tuned: the untrained model answered best) |
+| Answer model | Qwen3.8-27B, reasoning off, 8-bit on vLLM, with `src/ksl_assistant/prompts/system_prompt_scope.txt` (not fine-tuned: the untrained model answered best) |
 | Database | Qdrant 1.19.1; the chatbot searches the alias `ksl_docs` |
 | Docs updates | a push to the docs repo rebuilds the index, checks it and switches to it only if it is as good |
-| Service | FastAPI + LangGraph; streaming answers; OWASP Top 10 for LLM Applications controls |
+| Service | FastAPI + LangGraph; streaming answers; OWASP Top 10 for LLM Applications controls, docs scan, security report |
 | Widget | plain JavaScript, KAUST colours, dark/light, BoopFace avatar, source cards, popular questions |
 
 ## Start here

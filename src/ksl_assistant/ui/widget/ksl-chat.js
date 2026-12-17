@@ -242,6 +242,19 @@
     ".starter:hover{background:var(--accent-bg);border-color:var(--accent)}",
     ".starter svg{width:16px;height:16px;flex:none}",
     ".starter.email-start{color:var(--muted);border-style:dashed}",
+    ".fb{display:flex;align-items:center;gap:4px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border);",
+    "  font-size:12.5px;color:var(--muted);flex-wrap:wrap}",
+    ".fb-q{margin-right:4px}",
+    ".fb-b{background:none;border:1px solid transparent;border-radius:8px;color:var(--muted);cursor:pointer;padding:4px;",
+    "  display:inline-flex}",
+    ".fb-b:hover{color:var(--accent-text);border-color:var(--border)}.fb-b svg{width:16px;height:16px}",
+    ".fb-why{display:flex;flex-direction:column;gap:4px;width:100%}",
+    ".fb-why input{font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);",
+    "  background:var(--bg);color:var(--text)}",
+    ".fb-go{display:flex;gap:6px;margin-top:6px}",
+    ".fb-send,.fb-skip{font:inherit;font-size:12.5px;border-radius:8px;padding:4px 10px;cursor:pointer}",
+    ".fb-send{background:var(--accent);color:var(--on-accent);border:none}",
+    ".fb-skip{background:none;color:var(--muted);border:1px solid var(--border)}",
     ".cards{display:flex;flex-direction:column;gap:6px;margin-top:10px}",
     ".card{display:flex;gap:10px;align-items:flex-start;text-decoration:none;color:var(--text);background:var(--bg);",
     "  border:1px solid var(--border);border-left:3px solid var(--gold);border-radius:4px 12px 12px 4px;",
@@ -278,6 +291,8 @@
   ].join("\n");
 
   var ICON = {
+    thumbUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v8a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1h3a4 4 0 0 0 4 -4v-1a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 3 0 0 1 -2 2h-7a3 3 0 0 1 -3 -3"/></svg>',
+    thumbDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3a4 4 0 0 1 4 4v1a2 2 0 0 0 4 0v-5h3a2 2 0 0 0 2-2l-1-5a2 3 0 0 0-2-2h-7a3 3 0 0 0-3 3"/></svg>',
     trending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>',
     rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3-5a9 9 0 0 0 6-8a3 3 0 0 0-3-3a9 9 0 0 0-8 6a6 6 0 0 0-5 3"/><path d="M7 14a6 6 0 0 0-3 6a6 6 0 0 0 6-3"/><circle cx="15" cy="9" r="1"/></svg>',
     mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
@@ -667,6 +682,7 @@
       showReply(bubble, j.reply, j.sources);
       if (j.kind === "email") emailForm(bubble, true);      // "draft an email to KSL": the form, open at once
       else if (j.email_tips && j.email_tips.length) emailForm(bubble);
+      if (j.request_id) feedbackRow(bubble, j.request_id);
       // "Still stuck?" only when the visitor keeps asking about the same topic: this answer's top docs pages
       // repeat a page from one of the last two answers (and the line was not just shown).
       var pages = j.pages || [], recent = history.filter(function (t) { return t.role === "assistant"; }).slice(-2);
@@ -684,6 +700,35 @@
       }
       clearTimeout(doneTimer);
       doneTimer = setTimeout(function () { setFace("idle"); }, 2500);
+    }
+    function feedbackRow(bubble, rid) {
+      // "Was this helpful?" thumbs up / down under a real answer. Sends only the request ID, the rating and an
+      // optional comment (never the question again); each answer can be rated once.
+      var row = document.createElement("div");
+      row.className = "fb";
+      row.innerHTML = '<span class="fb-q">Was this helpful?</span>' +
+        '<button type="button" class="fb-b" data-r="up" aria-label="Helpful">' + ICON.thumbUp + '</button>' +
+        '<button type="button" class="fb-b" data-r="down" aria-label="Not helpful">' + ICON.thumbDown + '</button>';
+      bubble.appendChild(row);
+      function send(rating, comment) {
+        row.innerHTML = '<span class="fb-q">Thanks for the feedback.</span>';
+        fetch(api + "/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+                                   body: JSON.stringify({ request_id: rid, rating: rating, comment: comment || "" }) })
+          .catch(function () { /* feedback is best effort */ });
+      }
+      row.querySelector('[data-r="up"]').addEventListener("click", function () { send("up"); });
+      row.querySelector('[data-r="down"]').addEventListener("click", function () {
+        row.innerHTML = '<label class="fb-why">What was wrong? (optional)' +
+          '<input type="text" maxlength="300" placeholder="Wrong system, out of date, didn\'t answer my question"></label>' +
+          '<div class="fb-go"><button type="button" class="fb-send">Send</button>' +
+          '<button type="button" class="fb-skip">Skip</button></div>';
+        var box = row.querySelector("input");
+        box.focus();
+        row.querySelector(".fb-send").addEventListener("click", function () { send("down", box.value.trim()); });
+        row.querySelector(".fb-skip").addEventListener("click", function () { send("down"); });
+        box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); send("down", box.value.trim()); } });
+        scroll();
+      });
     }
     function failAnswer(bubble, message) {
       bubble.classList.remove("streaming");

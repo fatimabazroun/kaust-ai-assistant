@@ -25,6 +25,7 @@ import json
 import logging
 import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -37,7 +38,7 @@ from pydantic import BaseModel, Field
 from ..rag.postprocess import REFUSAL, finish
 from .email_draft import draft
 from .faq import load_faq
-from .security import Signer, leaks_prompt, neutralize, redact, safe_links
+from .security import Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets, safe_links
 from .settings import Settings
 
 log = logging.getLogger("ksl-chatbot")
@@ -69,7 +70,7 @@ async def lifespan(app):
 
 app = FastAPI(title="KSL Documentation Assistant", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST"],
-                   allow_headers=["Content-Type"])
+                   allow_headers=["Content-Type"], expose_headers=["X-Request-ID"])
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -82,11 +83,17 @@ SECURITY_HEADERS = {
 
 @app.middleware("http")
 async def limits_and_headers(request: Request, call_next):
-    """LLM10: refuse oversized requests before reading them. LLM05: safe headers on every response."""
+    """LLM10: refuse oversized requests before reading them. LLM05: safe headers on every response.
+    Trace: every request gets an ID (X-Request-ID), also written in its log lines, so one visitor's problem can be
+    found in the logs."""
+    request.state.rid = uuid.uuid4().hex[:12]
     size = request.headers.get("content-length")
     if size and size.isdigit() and int(size) > settings.max_body_bytes:
-        return JSONResponse({"detail": "Request too large."}, status_code=413)
+        _security_event("too_large", request)
+        return JSONResponse({"detail": "Request too large."}, status_code=413,
+                            headers={"X-Request-ID": request.state.rid})
     response = await call_next(request)
+    response.headers["X-Request-ID"] = request.state.rid
     if request.url.path.startswith("/widget/"):            # browsers check for a new widget version on every load
         response.headers["Cache-Control"] = "no-cache"
     for k, v in SECURITY_HEADERS.items():
@@ -138,7 +145,29 @@ class ChatResponse(BaseModel):
     email_tips: list[str]
     followup: str = ""         # "Still stuck? Contact …": the widget shows it as its own message when topics repeat
     pages: list[str] = []      # the top docs pages the search found (no #anchors): how the widget spots a repeated topic
+    request_id: str = ""       # the same ID as in the log line; the widget sends it back with 👍/👎 (/feedback)
     sig: str                   # the widget sends this back with the reply in later history
+
+
+class FeedbackRequest(BaseModel):
+    request_id: str = Field(min_length=6, max_length=40)
+    rating: str = Field(pattern="^(up|down)$")
+    comment: str = Field(default="", max_length=300)      # "What was wrong?" (optional, only with 👎)
+
+
+# Answers that can be rated: request ID -> time. Only IDs the server itself handed out are accepted, each once,
+# for up to a day (bounded: the oldest are forgotten first), so nobody can flood the log with made-up ratings.
+_rateable: "collections.OrderedDict[str, float]" = collections.OrderedDict()
+RATEABLE_MAX, RATEABLE_SECONDS = 20000, 86400
+
+
+def _remember_rateable(rid: str):
+    if not rid:
+        return
+    with _queue["lock"]:
+        _rateable[rid] = time.time()
+        while len(_rateable) > RATEABLE_MAX:
+            _rateable.popitem(last=False)
 
 
 _recent = collections.defaultdict(collections.deque)   # visitor -> times of their recent questions
@@ -175,12 +204,26 @@ def _write_log(entry: dict):
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def _security_event(event: str, request: Request = None):
+    """Monitoring: blocked or refused requests (too many questions, queue full, too large), one line each, with the
+    time and request ID only (no address, no text). insights/security_report.py counts them."""
+    try:
+        path = settings.log_dir / f"security_{datetime.date.today().isoformat()}.jsonl"
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"time": datetime.datetime.now().isoformat(timespec="seconds"), "event": event,
+                                "path": request.url.path if request else "",
+                                "request_id": getattr(getattr(request, "state", None), "rid", "")}) + "\n")
+    except OSError:
+        log.warning("Could not write the security log")
+
+
 def _clean_old_logs():
     """LLM02: delete review logs older than KSL_LOG_RETENTION_DAYS."""
     cutoff = datetime.date.today() - datetime.timedelta(days=settings.log_retention_days)
-    for f in settings.log_dir.glob("chat_*.jsonl"):
+    for f in [f for pat in ("chat_*.jsonl", "security_*.jsonl", "feedback_*.jsonl")
+              for f in settings.log_dir.glob(pat)]:
         try:
-            if datetime.date.fromisoformat(f.stem[5:]) < cutoff:
+            if datetime.date.fromisoformat(f.stem.split("_", 1)[1]) < cutoff:
                 f.unlink()
         except ValueError:
             pass
@@ -231,13 +274,15 @@ def _admit(req: ChatRequest, request: Request):
     if len(req.history) > 2 * settings.max_history_turns:
         raise HTTPException(422, "This conversation is too long. Please start a new chat.")
     if _rate_limited(_client_id(request)):
+        _security_event("rate_limited", request)
         raise HTTPException(429, "Too many questions in a minute. Please wait a moment and try again.")
     return neutralize(question), _trusted_history(req.history)
 
 
-def _enter_queue():
+def _enter_queue(request: Request = None):
     with _queue["lock"]:                              # LLM10: a short queue, not an endless one
         if _queue["waiting"] >= settings.max_waiting:
+            _security_event("queue_full", request)
             raise HTTPException(503, "The assistant is busy right now. Please try again in a minute.")
         _queue["waiting"] += 1
 
@@ -277,11 +322,17 @@ def _source_cards(found: list, hits: list) -> list:
     return cards
 
 
-def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: float, streamed: bool) -> dict:
+def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: float, streamed: bool,
+             rid: str = "") -> dict:
     """Safety checks on the finished answer, the app's own parts, the review log; the reply as /chat returns it."""
     answer, flags = out["answer"], []
+    if looks_like_injection(req.message):                                       # LLM01: flagged and counted
+        flags.append("injection_like")
     if leaks_prompt(answer, getattr(state["engine"], "system_prompt", "")):     # LLM07
         answer, flags = REFUSAL, flags + ["prompt_leak"]
+    cleaned = remove_secrets(answer)                                            # LLM02: output filter
+    if cleaned != answer:
+        answer, flags = cleaned, flags + ["secret_removed"]
     safe = safe_links(answer, settings.link_allow)                              # LLM05
     if safe != answer:
         flags.append("link_removed")
@@ -293,7 +344,7 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
         settings.far_off_below is not None and top < settings.far_off_below)
     result = finish(safe, req.greet and not history, out["search"]["chunk_systems"], out["question"],
                     question_number=question_number, far_off=far_off, intent=out.get("intent", ""))
-    _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "question": question,
+    _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "request_id": rid, "question": question,
                 "search_question": out["question"], "history_turns": len(req.history),
                 "model_answer": result["model_answer"], "kind": result["kind"], "system": result["system"],
                 "chunks": out["search"]["chunk_keys"], **out.get("timing", {}),
@@ -301,7 +352,10 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
                 "history_kept": len(history), "flags": flags, "streamed": streamed,
                 "quick_refusal": bool(out.get("quick_refusal")), "intent": out.get("intent", ""),
                 "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
+    if result["kind"] in ("answer", "partial", "refusal"):
+        _remember_rateable(rid)
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
+                        request_id=rid if result["kind"] in ("answer", "partial", "refusal") else "",
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
                         pages=_top_pages(out["search"].get("hits")),
                         **{k: result[k] for k in ("reply", "kind", "system", "email_tips", "followup")}).model_dump()
@@ -310,7 +364,7 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest, request: Request):
     question, history = _admit(req, request)
-    _enter_queue()
+    _enter_queue(request)
     t0 = time.perf_counter()
     try:
         out = state["run"](question, history)
@@ -320,7 +374,7 @@ def chat(req: ChatRequest, request: Request):
                                  "help@hpc.kaust.edu.sa.")
     finally:
         _leave_queue()
-    return _respond(out, req, question, history, t0, streamed=False)
+    return _respond(out, req, question, history, t0, streamed=False, rid=request.state.rid)
 
 
 def _event(name: str, data) -> str:
@@ -339,7 +393,7 @@ def chat_stream(req: ChatRequest, request: Request):
         # The queue place is taken here, inside the stream, so it is always given back (a stream that never starts
         # never takes one).
         try:
-            _enter_queue()
+            _enter_queue(request)
         except HTTPException as e:
             yield _event("error", {"detail": e.detail})
             return
@@ -347,7 +401,8 @@ def chat_stream(req: ChatRequest, request: Request):
         try:
             for kind, value in state["run"].stream(question, history, stop=stop):
                 if kind == "done":
-                    yield _event("done", _respond(value, req, question, history, t0, streamed=True))
+                    yield _event("done", _respond(value, req, question, history, t0, streamed=True,
+                                                  rid=request.state.rid))
                 elif kind == "delta":
                     yield _event("delta", {"text": value})
                 else:
@@ -370,10 +425,33 @@ def faq():
     return load_faq(settings.faq_file)
 
 
+@app.post("/feedback")
+def feedback(req: FeedbackRequest, request: Request):
+    """👍/👎 on one answer, matched to its log line by the request ID. Written to feedback_<date>.jsonl: time, ID,
+    rating and the optional comment (secrets removed). Nothing else about the visitor."""
+    if _rate_limited(_client_id(request)):
+        _security_event("rate_limited", request)
+        raise HTTPException(429, "Too many requests in a minute. Please wait a moment and try again.")
+    with _queue["lock"]:
+        given = _rateable.pop(req.request_id, None)          # each answer can be rated once
+    if given is None or time.time() - given > RATEABLE_SECONDS:
+        raise HTTPException(404, "This answer can no longer be rated.")
+    entry = {"time": datetime.datetime.now().isoformat(timespec="seconds"), "request_id": req.request_id,
+             "rating": req.rating, "comment": redact(neutralize(req.comment)).strip() if req.rating == "down" else ""}
+    try:
+        path = settings.log_dir / f"feedback_{datetime.date.today().isoformat()}.jsonl"
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        log.warning("Could not write the feedback log")
+    return {"ok": True}
+
+
 @app.post("/email-draft")
 def email_draft(req: EmailRequest, request: Request):
     """A helpdesk email draft and a mailto: link; no model, nothing is sent."""
     if _rate_limited(_client_id(request)):
+        _security_event("rate_limited", request)
         raise HTTPException(429, "Too many requests in a minute. Please wait a moment and try again.")
     details = {k: neutralize(v) for k, v in req.model_dump(exclude={"history"}).items()}
     users = [{"role": "user", "content": neutralize(t.content)} for t in req.history if t.role == "user"]

@@ -9,12 +9,21 @@
 
 name: ksl-assistant
 
+# Every service: no extra Linux privileges (cap_drop ALL) and no way to gain them (no-new-privileges), so a
+# compromised process stays contained in its container (the sandbox). Qdrant and vLLM also need the keys from .env
+# (QDRANT_API_KEY, VLLM_API_KEY): only the chatbot and the indexer can use them.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 services:
   qdrant:
     image: qdrant/qdrant:v1.19.1                   # the version every experiment used
+    <<: *hardening
     restart: unless-stopped
     environment:
       QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY in .env}
     volumes:
       - qdrant_data:/qdrant/storage
     # no ports published: only the chatbot and the indexer reach it, on the compose network
@@ -22,6 +31,7 @@ services:
   chatbot:
     build: { context: .., dockerfile: docker/Dockerfile }
     image: ksl-assistant:latest
+    <<: *hardening
     restart: unless-stopped
     depends_on: [qdrant]
     env_file: .env
@@ -42,6 +52,7 @@ services:
 
   indexer:                                         # runs once per docs update, then exits
     image: ksl-assistant:latest
+    <<: *hardening
     profiles: [tools]
     depends_on: [qdrant]
     env_file: .env
@@ -63,6 +74,7 @@ services:
 
   vllm:                                            # optional: KSL_BACKEND=vllm in .env uses it
     image: vllm/vllm-openai:${VLLM_VERSION:?pin the vLLM version in .env}
+    <<: *hardening
     profiles: [vllm]
     restart: unless-stopped
     env_file: .env
@@ -73,6 +85,7 @@ services:
               "--gpu-memory-utilization", "0.60", "--port", "8001"]
     environment:
       HF_HOME: /cache/hf
+      VLLM_API_KEY: ${VLLM_API_KEY:?set VLLM_API_KEY in .env}   # only requests with this key are answered
     volumes:
       - hf_cache:/cache/hf
     deploy:

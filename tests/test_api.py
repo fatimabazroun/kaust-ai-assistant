@@ -123,3 +123,14 @@ def test_widget_files_are_served():
     with client() as c:
         assert c.get("/widget/ksl-chat.js").status_code == 200
         assert "KSLChat.init" in c.get("/widget/demo.html").text
+
+
+def test_feedback_only_for_real_answers_once():
+    with client() as c:
+        j = c.post("/chat", json={"message": "how do I cancel a slurm job?"}).json()
+        rid = j["request_id"]
+        assert rid
+        assert c.post("/feedback", json={"request_id": rid, "rating": "down", "comment": "wrong system"}).json()["ok"]
+        assert c.post("/feedback", json={"request_id": rid, "rating": "up"}).status_code == 404       # once only
+        assert c.post("/feedback", json={"request_id": "madeup123", "rating": "up"}).status_code == 404
+        assert c.post("/chat", json={"message": "hi"}).json()["request_id"] == ""                       # not rateable

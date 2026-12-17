@@ -62,6 +62,15 @@ again after large docs changes (`CALIBRATE=1` in the Ibex job).
 one of the last two answers), the widget sends "Still stuck? Contact …" as its own short message after the answer,
 not inside it, and not twice in a row. Refusals already name the helpdesk.
 
+**Was this helpful?** Under every real answer (and refusal): thumbs up or down. Thumbs down opens an optional "What
+was wrong?" line. The widget sends only the answer's request ID, the rating and the comment to `POST /feedback`;
+the server accepts only IDs it handed out in the last day, each once, and writes `logs/chatbot/feedback_<date>.jsonl`
+(comment with secrets removed). The request ID matches the answer's line in `chat_<date>.jsonl` (question, chunks,
+scores, flags), which is where a review starts. Counts and the thumbs-down comments are in the weekly report
+(`python -m ksl_assistant.insights.security_report`). This is the first step of the improvement loop: thumbs-down
+answers are reviewed, sorted by cause (docs gap, search missed the chunk, model mistake, wrong scope) and added to
+the benchmark questions.
+
 **Emailing the KSL team.** "Draft an email to KSL" (in any wording; the model recognises it) or the "Email the KSL
 team" button under the welcome opens the email form at once: what they need help with (their last real question,
 editable), system, partition, job ID, error, modules, what they tried. The draft opens in their own email app; nothing

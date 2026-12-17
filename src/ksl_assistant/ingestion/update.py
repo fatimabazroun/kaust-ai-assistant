@@ -35,6 +35,29 @@ class CheckFailed(RuntimeError):
     """The new index finds clearly fewer facts than the live one: it is not switched on."""
 
 
+class Flagged(RuntimeError):
+    """New or changed docs text reads like instructions to the model (possible prompt injection): a person checks it
+    first, then runs the update again with --accept-flagged."""
+
+
+def scan_chunks(chunks: list[dict], keys: set) -> dict:
+    """Security scan of the new and changed chunks before they are indexed (RAG secret sprawl and poisoned entries):
+      - real keys and tokens are replaced with [REDACTED] in the chunk itself, so they can never be retrieved or shown;
+      - text that reads like instructions to the model ("ignore previous instructions", control tokens) is listed."""
+    from ksl_assistant.api.security import find_secrets, looks_like_injection, remove_secrets
+    secrets, injection = [], []
+    for c in chunks:
+        if c["key"] not in keys:
+            continue
+        kinds = find_secrets(c["text"])
+        if kinds:
+            c["text"] = remove_secrets(c["text"])
+            secrets.append(f"{c['key']} ({', '.join(kinds)})")
+        if looks_like_injection(c["text"], docs=True):
+            injection.append(c["key"])
+    return {"secrets": secrets, "injection": injection}
+
+
 def _hash(chunk: dict) -> str:
     return hashlib.sha256((chunk.get("url", "") + "\n" + chunk["text"]).encode("utf-8")).hexdigest()
 
@@ -66,7 +89,8 @@ def _summary(cfg: dict, lines: list[str]) -> None:
         log.info(line)
 
 
-def run(cfg: dict, docs_path: str, commit: str = "", force: bool = False, steps=None) -> dict:
+def run(cfg: dict, docs_path: str, commit: str = "", force: bool = False, steps=None,
+        accept_flagged: bool = False) -> dict:
     """One update. `steps` is the object doing the real work (steps.Steps); tests pass a fake one."""
     if steps is None:
         from ksl_assistant.ingestion.steps import Steps
@@ -94,6 +118,20 @@ def run(cfg: dict, docs_path: str, commit: str = "", force: bool = False, steps=
         _summary(cfg, head + [change, "", "The docs changed but no chunk did: the live index stays."])
         return {"result": "no_chunk_change", "diff": diff, "state": state}
 
+    # 1b. security scan of what is new or changed (everything on the first build)
+    scan = scan_chunks(chunks, set(diff["added"]) | set(diff["changed"]))
+    notes = []
+    if scan["secrets"]:
+        notes += ["", f"Secrets removed before indexing ({len(scan['secrets'])} chunks; please also remove them from "
+                      "the docs):"] + [f"- {k}" for k in scan["secrets"][:20]]
+    if scan["injection"]:
+        notes += ["", f"Text that reads like instructions to the model ({len(scan['injection'])} chunks):"] + \
+                 [f"- {k}" for k in scan["injection"][:20]]
+        if not accept_flagged:
+            _summary(cfg, head + [change] + notes + ["", "Not indexed: a person should check these chunks first. If "
+                                                     "they are fine, run the update again with --accept-flagged."])
+            raise Flagged(f"{len(scan['injection'])} chunks read like instructions to the model")
+
     # 2. save this build's chunks (each build has its own folder and collection, named by date and time)
     build, n = f"{now:%Y%m%d_%H%M%S}", 1
     taken = {state.get("collection"), *state.get("previous", [])}
@@ -115,7 +153,7 @@ def run(cfg: dict, docs_path: str, commit: str = "", force: bool = False, steps=
     new_score = steps.check(collection)
     old_score = state.get("check_score")
     idx, chk = getattr(steps, "last_index", {}) or {}, getattr(steps, "last_check", {}) or {}
-    lines = head + [change]
+    lines = head + [change] + notes
     if idx:
         lines.append(f"Embedded {idx.get('embedded')} chunks, reused {idx.get('reused')} from the live index")
     lines += ["", f"Retrieval check, new index: {new_score:.3f}" + (f" (live: {old_score:.3f})" if old_score is not None
@@ -150,6 +188,8 @@ def main() -> None:
     ap.add_argument("--commit", default="", help="the docs commit being indexed (the GitHub workflow passes it)")
     ap.add_argument("--force", action="store_true", help="rebuild even if nothing changed")
     ap.add_argument("--qdrant-url", default="", help="overrides qdrant.url in the config (Ibex jobs use a free port)")
+    ap.add_argument("--accept-flagged", action="store_true",
+                    help="index chunks the security scan flagged, after a person has checked them")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.qdrant_url:
@@ -158,8 +198,8 @@ def main() -> None:
     if not docs:
         raise SystemExit("No docs folder: pass --docs-path or set docs.path in the config.")
     try:
-        out = run(cfg, docs, args.commit, args.force)
-    except CheckFailed as e:
+        out = run(cfg, docs, args.commit, args.force, accept_flagged=args.accept_flagged)
+    except (CheckFailed, Flagged) as e:
         raise SystemExit(f"Update refused: {e}")
     log.info("Result: %s", out["result"])
 

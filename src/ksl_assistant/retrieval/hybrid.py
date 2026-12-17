@@ -28,7 +28,7 @@ def load_bm25(avg_len: float = BM25_AVG_LEN):
 
 def load_embedder(device: str):
     from sentence_transformers import SentenceTransformer
-    embedder = SentenceTransformer(EMBED_MODEL, device=device, model_kwargs={"torch_dtype": "auto"})
+    embedder = SentenceTransformer(EMBED_MODEL, device=device, model_kwargs={"torch_dtype": "auto", "use_safetensors": True})
     embedder.max_seq_length = MAX_SEQ_LENGTH
     return embedder
 
