@@ -250,6 +250,7 @@
     ".starter:hover{background:var(--accent-bg);border-color:var(--accent)}",
     ".starter svg{width:16px;height:16px;flex:none}",
     ".starter.email-start{color:var(--muted);border-style:dashed}",
+    ".form .err{color:#e5534b;font-size:12.5px}",
     ".sys{margin:12px 0 4px}.bubble > .sys:first-child{margin-top:0}",
     ".sys-tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 10px;border-radius:999px;",
     "  color:var(--accent-text);border:1px solid var(--border-strong)}",
@@ -668,10 +669,21 @@
           '<label>What you already tried<input name="tried" maxlength="1000"></label>' +
           '<button class="go" type="button">Create the draft</button>';
         bubble.appendChild(f);
-        if (asked.length) f.querySelector("[name=problem]").value = asked[asked.length - 1].content.slice(0, 1000);
+        // Under a refusal or partial answer, the question it could not answer is the problem: filled in.
+        // Opened on request ("contact KSL", the welcome button): empty, the visitor writes what they need, and the
+        // draft holds only what they typed (earlier questions may have been answered already).
+        var problem = f.querySelector("[name=problem]");
+        if (!opened && asked.length) problem.value = asked[asked.length - 1].content.slice(0, 1000);
+        else problem.placeholder = "Describe what you need help with";
+        problem.addEventListener("input", function () { var e = f.querySelector(".err"); if (e) e.remove(); });
         scroll();
         f.querySelector(".go").addEventListener("click", function () {
-          var body = { history: realQuestions() };
+          if (!problem.value.trim()) {
+            if (!f.querySelector(".err")) problem.insertAdjacentHTML("afterend", '<span class="err">Write what you need help with first.</span>');
+            problem.focus();
+            return;
+          }
+          var body = { history: opened ? [] : realQuestions() };
           f.querySelectorAll("input,select,textarea").forEach(function (el) { body[el.name] = el.value; });
           fetch(api + "/email-draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -680,7 +692,8 @@
               f.innerHTML = "<p><strong>To:</strong> " + esc(d.to) + "<br><strong>Subject:</strong> " + esc(d.subject) + "</p>" +
                 '<div class="code draft"><pre><code>' + esc(d.body) + "</code></pre></div>" +
                 '<a class="mail" href="' + esc(d.mailto) + '">Open in my email app</a>' +
-                "<p>Attach your jobscript before sending. Nothing is sent until you press send in your email app.</p>";
+                "<p>" + (/jobscript is attached/.test(d.body) ? "Attach your jobscript before sending. " : "") +
+                "Nothing is sent until you press send in your email app.</p>";
               scroll();
             })
             .catch(function () { f.insertAdjacentHTML("beforeend", "<p>Could not create the draft. Please email the helpdesk directly.</p>"); });

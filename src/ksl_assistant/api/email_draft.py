@@ -43,7 +43,9 @@ def draft(history: list, details: dict) -> dict:
     if questions:
         lines += ["", "Earlier in my chat with the KSL Documentation Assistant I asked:"]
         lines += [f"- {_short(q, 200)}" for q in questions[-3:]]
-    lines += ["", "My jobscript is attached.", "", "Thank you,"]
+    if (details.get("job_id") or "").strip():
+        lines += ["", "My jobscript is attached."]          # only when it is about a job
+    lines += ["", "Thank you,"]
     body = "\n".join(lines)
 
     def link(b):
