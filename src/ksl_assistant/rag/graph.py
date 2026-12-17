@@ -47,6 +47,8 @@ REWRITE_PROMPT = (
     "Output: NOTMEANT\n"
     "4. NONE: it names nothing to look up: a greeting, yes, no, ok, a sound (\"mmm\", \"hmm\"), or asking for help "
     "without saying with what (\"i am stuck\", \"help\", \"i need help with ibex\", \"with shaheen\"). Output: NONE\n"
+    "7. CAPABILITIES: it asks what the assistant can do, help with or answer (\"what can you help me with?\", "
+    "\"what else can you do?\"). Output: CAPABILITIES\n"
     "6. EMAIL: it asks to write, draft or send an email, or to contact the KSL team or the helpdesk (\"can you "
     "write an email to support for me\"). Output: EMAIL\n"
     "5. OFFTOPIC: it clearly has nothing to do with computers, software, data or research computing: food, rooms, "
@@ -61,6 +63,15 @@ NOT_A_QUESTION = {                                   # the model's one-word labe
     "THANKS": "You're welcome. Anything else you need help with?",
     "NOTMEANT": "Sorry about that. What did you mean?",
     "OFFTOPIC": "This isn't covered in the KSL documentation.\n\nAnything else you need help with?",
+    "CAPABILITIES": (
+        "I answer questions about Ibex and Shaheen III, using the KAUST Supercomputing Lab documentation. "
+        "For example:\n\n"
+        "- **Getting started:** accounts, logging in, moving files\n"
+        "- **Running jobs:** job scripts, submitting, checking and cancelling jobs, requesting GPUs\n"
+        "- **Software:** modules, conda environments, containers, compilers\n"
+        "- **Storage:** where to keep your files, quotas, scratch\n\n"
+        "Each answer links to the docs pages it comes from. If the docs don't cover something, I can help you "
+        "write an email to the KSL team. To see what others asked this month, open the Popular tab."),
     "EMAIL": "Sure. Add what you can below, and the draft opens in your email app. Nothing is sent until you press "
              "send there.",
 }
@@ -76,7 +87,7 @@ class State(TypedDict, total=False):
     answer: str             # the model's answer
     truncated: bool
     quick_refusal: bool     # refused before the model (nothing related in the docs)
-    intent: str             # none / thanks / notmeant / offtopic / email: the app's short reply, no search
+    intent: str             # none / thanks / notmeant / offtopic / email / capabilities: the app's reply, no search
     timing: dict
 
 
@@ -109,7 +120,7 @@ def build_graph(engine):
         out = engine.generate(msgs, max_new_tokens=80)
         label = re.sub(r"[^A-Z]", "", out["text"].strip().upper())
         timing = {**state.get("timing", {}), "rewrite_ms": out["ms"]}
-        if label in NOT_A_QUESTION and len(out["text"].strip()) <= 12:      # not a question: no search, no answer
+        if label in NOT_A_QUESTION and len(out["text"].strip()) <= 16:      # not a question: no search, no answer
             reply = NOT_A_QUESTION[label]
             last_bot = next((t["content"] for t in reversed(state.get("history") or [])
                              if t.get("role") == "assistant"), "")

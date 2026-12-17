@@ -71,6 +71,15 @@ scores, flags), which is where a review starts. Counts and the thumbs-down comme
 answers are reviewed, sorted by cause (docs gap, search missed the chunk, model mistake, wrong scope) and added to
 the benchmark questions.
 
+**"What can you help me with?"** In any wording, the model labels it and the app shows a fixed list of what the
+assistant covers (getting started, running jobs, software, storage), the source links, the email help and the Popular
+tab. Fixed text, so it never promises something the assistant cannot do; edit it in `rag/graph.py`
+(`NOT_A_QUESTION["CAPABILITIES"]`).
+
+**Answers for both systems.** When an answer has a line that is only "On Ibex:" or "On Shaheen III:", the widget draws
+it as a small system tag (like the tags on the source cards), so the two parts are easy to tell apart. Display only:
+the model's text is unchanged.
+
 **Emailing the KSL team.** "Draft an email to KSL" (in any wording; the model recognises it) or the "Email the KSL
 team" button under the welcome opens the email form at once: what they need help with (their last real question,
 editable), system, partition, job ID, error, modules, what they tried. The draft opens in their own email app; nothing

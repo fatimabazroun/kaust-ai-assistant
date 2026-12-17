@@ -84,6 +84,14 @@
                  esc(code.join("\n")) + "</code></pre></div>");
         i++; continue;
       }
+      // "On Ibex:" / "On Shaheen III:" on its own line: a system tag heading (answers that cover both systems)
+      var sys = line.match(/^\s*\**\s*(?:on\s+)?(ibex|shaheen\s*(?:iii|3))\s*:?\s*\**\s*:?\s*$/i);
+      if (sys) {
+        flushPara(); flushList();
+        out.push('<div class="sys"><span class="sys-tag">' + (/^ibex$/i.test(sys[1]) ? "Ibex" : "Shaheen III") +
+                 "</span></div>");
+        i++; continue;
+      }
       var ol = line.match(/^\s*\d+\.\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/);
       if (ol || ul) {
         flushPara();
@@ -242,6 +250,9 @@
     ".starter:hover{background:var(--accent-bg);border-color:var(--accent)}",
     ".starter svg{width:16px;height:16px;flex:none}",
     ".starter.email-start{color:var(--muted);border-style:dashed}",
+    ".sys{margin:12px 0 4px}.bubble > .sys:first-child{margin-top:0}",
+    ".sys-tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 10px;border-radius:999px;",
+    "  color:var(--accent-text);border:1px solid var(--border-strong)}",
     ".fb{display:flex;align-items:center;gap:4px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border);",
     "  font-size:12.5px;color:var(--muted);flex-wrap:wrap}",
     ".fb-q{margin-right:4px}",

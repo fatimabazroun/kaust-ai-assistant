@@ -134,3 +134,10 @@ def test_feedback_only_for_real_answers_once():
         assert c.post("/feedback", json={"request_id": rid, "rating": "up"}).status_code == 404       # once only
         assert c.post("/feedback", json={"request_id": "madeup123", "rating": "up"}).status_code == 404
         assert c.post("/chat", json={"message": "hi"}).json()["request_id"] == ""                       # not rateable
+
+
+def test_capabilities_reply():
+    with client() as c:
+        j = c.post("/chat", json={"message": "what can you help me with?"}).json()
+        assert j["kind"] == "clarify" and "**Running jobs:**" in j["reply"] and "Popular tab" in j["reply"]
+        assert j["sources"] == [] and j["request_id"] == ""
