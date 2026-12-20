@@ -45,8 +45,11 @@ REWRITE_PROMPT = (
     "2. THANKS: it only thanks or says goodbye (\"thanks\", \"that worked, bye\"). Output: THANKS\n"
     "3. NOTMEANT: it only says the previous answer was not what they meant, without saying what they meant. "
     "Output: NOTMEANT\n"
-    "4. NONE: it names nothing to look up: a greeting, yes, no, ok, a sound (\"mmm\", \"hmm\"), or asking for help "
+    "4. NONE: it names nothing to look up: a greeting, yes, ok, a sound (\"mmm\", \"hmm\"), or asking for help "
     "without saying with what (\"i am stuck\", \"help\", \"i need help with ibex\", \"with shaheen\"). Output: NONE\n"
+    "8. DONE: the assistant's last message asked whether they need anything else, and the message declines in any "
+    "words (\"no\", \"nope, all good\", \"that's all\", \"nothing else\"). Output: DONE. A yes or a new request is "
+    "not DONE. When the assistant just asked whether they need anything else, a no is always DONE, never NONE.\n"
     "7. CAPABILITIES: it asks what the assistant can do, help with or answer (\"what can you help me with?\", "
     "\"what else can you do?\"). Output: CAPABILITIES\n"
     "6. EMAIL: it asks to write, draft or send an email, or to contact the KSL team or the helpdesk (\"can you "
@@ -72,6 +75,7 @@ NOT_A_QUESTION = {                                   # the model's one-word labe
         "- **Storage:** where to keep your files, quotas, scratch\n\n"
         "Each answer links to the docs pages it comes from. If the docs don't cover something, I can help you "
         "write an email to the KSL team. To see what others asked this month, open the Popular tab."),
+    "DONE": "Alright, glad I could help. If anything else comes up, just ask.",
     "EMAIL": "Sure. Add what you can below, and the draft opens in your email app. Nothing is sent until you press "
              "send there.",
 }
@@ -87,7 +91,7 @@ class State(TypedDict, total=False):
     answer: str             # the model's answer
     truncated: bool
     quick_refusal: bool     # refused before the model (nothing related in the docs)
-    intent: str             # none / thanks / notmeant / offtopic / email / capabilities: the app's reply, no search
+    intent: str             # none / thanks / notmeant / offtopic / email / capabilities / done: the app's reply
     timing: dict
 
 
@@ -114,17 +118,19 @@ def build_graph(engine):
         turns = [t for t in _recent(state.get("history") or [], 4)
                  if not (t["role"] == "assistant" and t["content"].strip() in APP_REPLIES)][-6:]
         conv = "\n".join(f"{t['role'].capitalize()}: {t['content'][:600]}" for t in turns) or "(none)"
+        last_bot = next((t["content"] for t in reversed(state.get("history") or [])
+                         if t.get("role") == "assistant"), "")
+        asked = last_bot.rstrip().splitlines()[-1].strip() if last_bot.rstrip().endswith("?") else ""
+        note = f"\n\nThe assistant's last message ended with the question: {asked}" if asked else ""
         msgs = [{"role": "system", "content": REWRITE_PROMPT},
-                {"role": "user", "content": f"Rewrite\n\nConversation:\n<conversation>\n{conv}\n</conversation>\n\n"
-                                            f"Last message: {neutralize(state['message'])}"}]
+                {"role": "user", "content": f"Rewrite\n\nConversation:\n<conversation>\n{conv}\n</conversation>{note}"
+                                            f"\n\nLast message: {neutralize(state['message'])}"}]
         out = engine.generate(msgs, max_new_tokens=80)
         label = re.sub(r"[^A-Z]", "", out["text"].strip().upper())
         timing = {**state.get("timing", {}), "rewrite_ms": out["ms"]}
         if label in NOT_A_QUESTION and len(out["text"].strip()) <= 16:      # not a question: no search, no answer
             reply = NOT_A_QUESTION[label]
-            last_bot = next((t["content"] for t in reversed(state.get("history") or [])
-                             if t.get("role") == "assistant"), "")
-            if label == "NONE" and last_bot.rstrip().endswith("?"):         # the app had just asked something
+            if label == "NONE" and asked:                                    # the app had just asked something
                 reply = NONE_AGAIN
             return {"question": state["message"], "intent": label.lower(), "answer": reply,
                     "truncated": False, "timing": {**timing, "generation_ms": 0},
@@ -175,24 +181,28 @@ def build_graph(engine):
     g.add_edge("answer", END)
     graph = g.compile()
 
-    p = StateGraph(State)                # the same steps without the answer, for streaming
-    p.add_node("rewrite", rewrite)
-    p.add_node("search", search)
-    p.add_conditional_edges(START, needs_rewrite, {"rewrite": "rewrite", "search": "search"})
-    p.add_conditional_edges("rewrite", after_rewrite, {"search": "search", "stop": END})
-    p.add_edge("search", END)
-    prepare = p.compile()
-
     def run(message: str, history: list) -> State:
         with lock:                       # one GPU: one conversation turn at a time
             return graph.invoke({"message": message, "history": history, "timing": {}})
 
     def run_stream(message: str, history: list, stop=None):
+        """The same steps as the graph, one by one, so the widget can show each stage:
+        "thinking" (the understand step), "searching" (the docs), "answering" (text arrives). Stops between steps
+        when the visitor presses stop or leaves (stop is set)."""
+        stopped = lambda: stop is not None and stop.is_set()          # noqa: E731
         with lock:
+            state = {"message": message, "history": history, "timing": {}}
+            if needs_rewrite(state) == "rewrite":
+                yield "stage", "thinking"
+                state.update(rewrite(state))
+                if state.get("intent"):              # not a question: the app's short reply
+                    yield "done", state
+                    return
+            if stopped():
+                return
             yield "stage", "searching"
-            state = prepare.invoke({"message": message, "history": history, "timing": {}})
-            if state.get("intent"):                  # not a question: the app's short reply
-                yield "done", state
+            state.update(search(state))
+            if stopped():
                 return
             yield "stage", "answering"
             t0 = time.perf_counter()
@@ -202,6 +212,8 @@ def build_graph(engine):
                 parts.append(REFUSAL)
             else:
                 for piece in engine.generate_stream(messages(state), stop=stop):
+                    if stopped():                    # the model stops generating: the GPU is free again
+                        return
                     parts.append(piece)
                     yield "delta", piece
             state["answer"] = "".join(parts).strip()

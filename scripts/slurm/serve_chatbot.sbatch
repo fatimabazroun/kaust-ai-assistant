@@ -61,6 +61,8 @@ python3 -c "import fastapi, uvicorn, langgraph, yaml, qdrant_client" \
 # the vLLM server only answer requests that carry these random keys (new ones every job, never written to disk).
 export QDRANT_API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(24))")
 export VLLM_API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(24))")
+# the review page (/admin/faq) and the monthly build: a key for this job, shown in the box below (this log is yours)
+export KSL_ADMIN_TOKEN=${KSL_ADMIN_TOKEN:-$(python3 -c "import secrets; print(secrets.token_hex(16))")}
 
 QPORT=$(free_port); GPORT=$(free_port)
 singularity run --pwd /qdrant --writable-tmpfs --env QDRANT__TELEMETRY_DISABLED=true \
@@ -150,6 +152,9 @@ The chatbot is running on $NODE, port $PORT, until about $(date -d "+$HOURS hour
      ssh -N -L 8000:$NODE:$PORT $USER@ilogin.ibex.kaust.edu.sa
 
 2. In your browser open:   http://localhost:8000/widget/demo.html
+   Review page:            http://localhost:8000/admin/faq   (admin key: $KSL_ADMIN_TOKEN)
+   Monthly draft (on the login node, while this runs, through the same tunnel or with --api http://$NODE:$PORT):
+     KSL_ADMIN_TOKEN=$KSL_ADMIN_TOKEN python -m ksl_assistant.insights.faq_build --api http://$NODE:$PORT
 
 Stop it early:  scancel $SLURM_JOB_ID
 Questions and answers are logged to logs/chatbot/ (as in production).

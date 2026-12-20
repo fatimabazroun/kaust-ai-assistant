@@ -27,6 +27,13 @@ injection-like questions, prompt leaks caught, secrets removed, links removed, r
 requests, and a short "what needs a look" list with example questions and their request IDs. Run it weekly (or
 from cron) and keep the output with the review logs.
 
+Ready answers and the review page: `POST /ready` serves only answers a KSL person approved on the review page, for
+exactly the clicked question, and none whose docs chunks changed since (`invalidate` after each docs update).
+`/admin/faq` and its data need `KSL_ADMIN_TOKEN` (header `X-KSL-Admin`, compared in constant time; wrong keys are
+logged as `admin_denied`), are off when no key is set, and should be reachable only from the KAUST network (proxy
+rule in docs/deploy.md). On save, sources and chunk keys always come from the server's draft, never from the
+browser. The monthly build's own questions use the same key: not logged, not counted as popular.
+
 Feedback (`POST /feedback`, thumbs up / down) accepts only request IDs the server handed out in the last day, each once, with the same rate limit as questions; the optional comment is limited to 300 characters and has secrets removed before it is written to `feedback_<date>.jsonl` (kept as long as the other logs). The report also counts thumbs up / down and lists thumbs-down comments.
 
 Every response carries an `X-Request-ID`; the same ID is in its log line, so a visitor's report ("it said X at 10:42")

@@ -31,8 +31,10 @@ def _float_or_none(v):
     return None if v in (None, "", "none", "None", "off") else float(v)
 
 
-def _list(v) -> list:
-    return [x.strip() for x in str(v).split(",") if x.strip()]
+def _list(v, sep: str = ",") -> list:
+    if isinstance(v, (list, tuple)):                 # a YAML list
+        return [str(x).strip() for x in v if str(x).strip()]
+    return [x.strip() for x in str(v).split(sep) if x.strip()]
 
 
 @dataclass
@@ -61,6 +63,11 @@ class Settings:
     log_dir: Path = field(default_factory=lambda: _path("logs/chatbot"))
     log_retention_days: int = 90
     faq_file: Path = field(default_factory=lambda: _path("data/faq/faq.json"))
+    faq_review_file: Path = field(default_factory=lambda: _path("data/faq/review.json"))
+    starter_questions: list = field(default_factory=lambda: [
+        "How do I log in to Ibex?", "How do I submit a job on Shaheen III?",
+        "Where should I install my conda environments?"])
+    admin_token: str = ""              # KSL_ADMIN_TOKEN: the review page and the monthly build; empty = turned off
     link_allow: list = field(default_factory=lambda: ["kaust.edu.sa", "github.com/kaust-rccl"])
     trust_proxy: bool = False
     history_secret: str = ""
@@ -106,6 +113,10 @@ class Settings:
             log_dir=_path(pick("KSL_LOG_DIR", v, "log_dir", "logs/chatbot")),
             log_retention_days=int(pick("KSL_LOG_RETENTION_DAYS", v, "log_retention_days", 90)),
             faq_file=_path(pick("KSL_FAQ_FILE", v, "faq_file", "data/faq/faq.json")),
+            faq_review_file=_path(pick("KSL_FAQ_REVIEW_FILE", v, "faq_review_file", "data/faq/review.json")),
+            starter_questions=_list(pick("KSL_STARTER_QUESTIONS", v, "starter_questions", "|".join(
+                cls.__dataclass_fields__["starter_questions"].default_factory())), sep="|"),
+            admin_token=env("KSL_ADMIN_TOKEN", ""),
             link_allow=_list(pick("KSL_LINK_ALLOW", v, "link_allow", "kaust.edu.sa,github.com/kaust-rccl")),
             trust_proxy=str(pick("KSL_TRUST_PROXY", v, "trust_proxy", False)).lower() in ("1", "true", "yes"),
             history_secret=env("KSL_HISTORY_SECRET", ""),

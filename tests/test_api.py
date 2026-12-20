@@ -141,3 +141,15 @@ def test_capabilities_reply():
         j = c.post("/chat", json={"message": "what can you help me with?"}).json()
         assert j["kind"] == "clarify" and "**Running jobs:**" in j["reply"] and "Popular tab" in j["reply"]
         assert j["sources"] == [] and j["request_id"] == ""
+
+
+def test_no_after_anything_else_closes_politely():
+    with client() as c:
+        j = c.post("/chat", json={"message": "thanks"}).json()            # "You're welcome. Anything else …?"
+        hist = [{"role": "user", "content": "thanks"}, {"role": "assistant", "content": j["reply"], "sig": j["sig"]}]
+        no = c.post("/chat", json={"message": "no", "history": hist}).json()
+        assert no["reply"].startswith("Alright, glad I could help") and no["kind"] == "clarify"
+        yes = c.post("/chat", json={"message": "yes", "history": hist}).json()
+        assert yes["reply"] == "What do you need help with?"
+        first = c.post("/chat", json={"message": "no"}).json()          # "no" with nothing asked before
+        assert first["reply"] == "How can I help you?"

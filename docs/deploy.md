@@ -78,7 +78,36 @@ location / {
     proxy_read_timeout 300s;
     proxy_buffering off;
 }
+# the review page and its data: KAUST network only (replace with KAUST's address ranges)
+location /admin/ {
+    allow 10.0.0.0/8;
+    deny all;
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
 ```
+
+### 4b. Popular questions and ready answers (monthly)
+
+Set `KSL_ADMIN_TOKEN` in `.env` (`openssl rand -hex 32`); without it the review page and the monthly build are off.
+On the 1st of each month a cron job asks the running chatbot for fresh answers to last month's most asked questions
+and to the starter questions, and writes the draft for review:
+
+```cron
+# crontab -e on the server (06:13 on the 1st of each month)
+13 6 1 * * cd /opt/ksl-assistant/docker && docker compose run --rm indexer python -m ksl_assistant.insights.faq_build --api http://chatbot:8000 >> ../logs/faq_build.log 2>&1
+```
+
+To make a draft at any time (for example to test, or after a big docs change), press **Make a new draft now** on
+the review page and pick last month's questions or this month so far; it runs inside the chatbot and the page fills
+in when it is done (it groups similar questions by shared words; the monthly cron job uses the embedding model).
+
+A KSL person then opens `https://assistant.hpc.kaust.edu.sa/admin/faq`, enters the admin key, edits questions and
+answers, ticks the ones to show, and presses **Save approved**. Only ticked entries appear in the Popular tab and as
+instant answers when clicked. To be emailed when a draft is ready, set `KSL_SMTP_HOST`, `KSL_SMTP_PORT`,
+`KSL_NOTIFY_TO`, `KSL_NOTIFY_FROM` and `KSL_REVIEW_LINK` in `.env`; without them the page shows a banner instead.
+After a docs update, ready answers whose docs chunks changed are taken offline and listed on the page until they
+are approved again.
 
 ### 5. Add the widget to the docs site
 

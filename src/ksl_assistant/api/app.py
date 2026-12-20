@@ -21,22 +21,26 @@ collections, datetime, json, logging, time (built in).
 """
 import collections
 import datetime
+import hmac
 import json
 import logging
 import threading
+import queue
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..rag.postprocess import REFUSAL, finish
 from .email_draft import draft
+from . import faq as faq_store
 from .faq import load_faq
 from .security import Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets, safe_links
 from .settings import Settings
@@ -146,6 +150,8 @@ class ChatResponse(BaseModel):
     followup: str = ""         # "Still stuck? Contact …": the widget shows it as its own message when topics repeat
     pages: list[str] = []      # the top docs pages the search found (no #anchors): how the widget spots a repeated topic
     request_id: str = ""       # the same ID as in the log line; the widget sends it back with 👍/👎 (/feedback)
+    chunk_keys: list[str] = [] # only for the monthly build (admin key): which docs chunks the answer used
+    ready: bool = False        # a KSL-approved ready answer (POST /ready), not written by the model now
     sig: str                   # the widget sends this back with the reply in later history
 
 
@@ -262,6 +268,15 @@ def health():
             "error": state["error"]}
 
 
+def _is_admin(request: Request) -> bool:
+    """The monthly build (insights/faq_build.py) and the review page send KSL_ADMIN_TOKEN in X-KSL-Admin. Turned off
+    when no token is set. Admin questions skip the rate limit and are not written to the review log (they are not
+    visitors' questions and must not count as popular)."""
+    token = settings.admin_token
+    given = request.headers.get("x-ksl-admin", "")
+    return bool(token) and bool(given) and hmac.compare_digest(token, given)
+
+
 def _admit(req: ChatRequest, request: Request):
     """The checks every question goes through before the model sees it. Returns (question, trusted history)."""
     if state["run"] is None:
@@ -273,7 +288,7 @@ def _admit(req: ChatRequest, request: Request):
         raise HTTPException(422, f"Please keep the question under {settings.max_question_chars} characters.")
     if len(req.history) > 2 * settings.max_history_turns:
         raise HTTPException(422, "This conversation is too long. Please start a new chat.")
-    if _rate_limited(_client_id(request)):
+    if not _is_admin(request) and _rate_limited(_client_id(request)):
         _security_event("rate_limited", request)
         raise HTTPException(429, "Too many questions in a minute. Please wait a moment and try again.")
     return neutralize(question), _trusted_history(req.history)
@@ -323,7 +338,7 @@ def _source_cards(found: list, hits: list) -> list:
 
 
 def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: float, streamed: bool,
-             rid: str = "") -> dict:
+             rid: str = "", admin: bool = False) -> dict:
     """Safety checks on the finished answer, the app's own parts, the review log; the reply as /chat returns it."""
     answer, flags = out["answer"], []
     if looks_like_injection(req.message):                                       # LLM01: flagged and counted
@@ -344,17 +359,19 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
         settings.far_off_below is not None and top < settings.far_off_below)
     result = finish(safe, req.greet and not history, out["search"]["chunk_systems"], out["question"],
                     question_number=question_number, far_off=far_off, intent=out.get("intent", ""))
-    _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "request_id": rid, "question": question,
-                "search_question": out["question"], "history_turns": len(req.history),
-                "model_answer": result["model_answer"], "kind": result["kind"], "system": result["system"],
-                "chunks": out["search"]["chunk_keys"], **out.get("timing", {}),
-                "total_ms": round((time.perf_counter() - t0) * 1000), "truncated": out.get("truncated"),
-                "history_kept": len(history), "flags": flags, "streamed": streamed,
-                "quick_refusal": bool(out.get("quick_refusal")), "intent": out.get("intent", ""),
-                "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
-    if result["kind"] in ("answer", "partial", "refusal"):
+    if not admin:
+        _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "request_id": rid, "question": question,
+                    "search_question": out["question"], "history_turns": len(req.history),
+                    "model_answer": result["model_answer"], "kind": result["kind"], "system": result["system"],
+                    "chunks": out["search"]["chunk_keys"], **out.get("timing", {}),
+                    "total_ms": round((time.perf_counter() - t0) * 1000), "truncated": out.get("truncated"),
+                    "history_kept": len(history), "flags": flags, "streamed": streamed,
+                    "quick_refusal": bool(out.get("quick_refusal")), "intent": out.get("intent", ""),
+                    "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
+    if result["kind"] in ("answer", "partial", "refusal") and not admin:
         _remember_rateable(rid)
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
+                        chunk_keys=list(out["search"].get("chunk_keys") or []) if admin else [],
                         request_id=rid if result["kind"] in ("answer", "partial", "refusal") else "",
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
                         pages=_top_pages(out["search"].get("hits")),
@@ -374,7 +391,8 @@ def chat(req: ChatRequest, request: Request):
                                  "help@hpc.kaust.edu.sa.")
     finally:
         _leave_queue()
-    return _respond(out, req, question, history, t0, streamed=False, rid=request.state.rid)
+    return _respond(out, req, question, history, t0, streamed=False, rid=request.state.rid,
+                    admin=_is_admin(request))
 
 
 def _event(name: str, data) -> str:
@@ -388,30 +406,59 @@ def chat_stream(req: ChatRequest, request: Request):
     app's own parts), which replaces the streamed text; so the checks are the same as for /chat."""
     question, history = _admit(req, request)
     stop = threading.Event()
+    rid = request.state.rid
 
-    def events():
-        # The queue place is taken here, inside the stream, so it is always given back (a stream that never starts
-        # never takes one).
+    async def events():
+        # The answer is made in its own thread and handed over piece by piece. When the visitor presses stop or
+        # closes the chat (the connection drops), `stop` is set: the thread stops after the current piece, closes
+        # the model's stream (vLLM stops generating) and releases the GPU lock, so the next question starts at once.
+        # The queue place is taken here, inside the stream, so it is always given back.
         try:
             _enter_queue(request)
         except HTTPException as e:
             yield _event("error", {"detail": e.detail})
             return
         t0 = time.perf_counter()
+        pieces: "queue.Queue" = queue.Queue()
+
+        def work():
+            it = state["run"].stream(question, history, stop=stop)
+            try:
+                for item in it:
+                    pieces.put(item)
+                    if stop.is_set():
+                        break
+            except Exception as e:                       # noqa: BLE001 - reported to the visitor below
+                pieces.put(("error", e))
+            finally:
+                it.close()                               # releases the GPU lock even when stopped mid-answer
+                pieces.put(None)
+
+        threading.Thread(target=work, daemon=True, name=f"answer-{rid}").start()
         try:
-            for kind, value in state["run"].stream(question, history, stop=stop):
+            while True:
+                if await request.is_disconnected():
+                    stop.set()
+                    break
+                try:
+                    item = await run_in_threadpool(pieces.get, True, 0.25)
+                except queue.Empty:
+                    continue
+                if item is None:
+                    break
+                kind, value = item
+                if kind == "error":
+                    log.error("Streamed answer failed", exc_info=value)
+                    yield _event("error", {"detail": "Something went wrong while answering. Please try again, or "
+                                                     "contact help@hpc.kaust.edu.sa."})
+                    break
                 if kind == "done":
-                    yield _event("done", _respond(value, req, question, history, t0, streamed=True,
-                                                  rid=request.state.rid))
+                    yield _event("done", _respond(value, req, question, history, t0, streamed=True, rid=rid))
                 elif kind == "delta":
                     yield _event("delta", {"text": value})
                 else:
                     yield _event("stage", {"stage": value})
-        except Exception:
-            log.exception("Streamed answer failed")
-            yield _event("error", {"detail": "Something went wrong while answering. Please try again, or contact "
-                                             "help@hpc.kaust.edu.sa."})
-        finally:                                     # also when the visitor closes the chat mid-answer
+        finally:                                     # stop, closed chat, or finished
             stop.set()
             _leave_queue()
 
@@ -421,8 +468,124 @@ def chat_stream(req: ChatRequest, request: Request):
 
 @app.get("/faq")
 def faq():
-    """The approved "Popular this month" questions; an empty list until KSL approves a list (faq.py)."""
-    return load_faq(settings.faq_file)
+    """The approved "Popular this month" questions (empty until KSL approves a list) and the starter questions."""
+    return load_faq(settings.faq_file, starters=settings.starter_questions)
+
+
+class ReadyRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+
+
+@app.post("/ready")
+def ready(req: ReadyRequest, request: Request):
+    """A popular or starter question the visitor clicked: its KSL-approved ready answer at once (no search, no
+    model), or 404 so the widget asks it the normal way. Logged like any question (with "ready": true), so clicks
+    count as asked; rateable with thumbs like any answer."""
+    if _rate_limited(_client_id(request)):
+        _security_event("rate_limited", request)
+        raise HTTPException(429, "Too many questions in a minute. Please wait a moment and try again.")
+    e = faq_store.ready_answer(settings.faq_file, req.question)
+    if not e:
+        raise HTTPException(404, "No ready answer for this question.")
+    rid, q, answer = request.state.rid, faq_store.clean(e["question"]), faq_store.clean_answer(e["answer"])
+    _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "request_id": rid, "question": q,
+                "search_question": q, "history_turns": 0, "model_answer": answer, "kind": "answer",
+                "system": e.get("system") or "general", "chunks": e.get("chunk_keys") or [], "flags": [],
+                "streamed": False, "ready": True, "total_ms": 0})
+    _remember_rateable(rid)
+    return ChatResponse(reply=answer, question=q, kind="answer", system=e.get("system") or "general",
+                        sources=[s for s in (e.get("sources") or []) if isinstance(s, dict)][:5],
+                        email_tips=[], pages=[p for p in (e.get("pages") or []) if isinstance(p, str)][:5],
+                        request_id=rid, ready=True, sig=signer.sign(answer)).model_dump()
+
+
+# ----- the monthly review page (/admin/faq): only with KSL_ADMIN_TOKEN; the proxy allows it from KAUST only -----
+def _require_admin(request: Request):
+    if not settings.admin_token:
+        raise HTTPException(404, "Not found.")
+    if not _is_admin(request):
+        _security_event("admin_denied", request)
+        raise HTTPException(401, "Wrong or missing admin key.")
+
+
+@app.get("/admin/faq")
+def admin_page():
+    """The review page itself (no data in it; the data needs the admin key)."""
+    if not settings.admin_token:
+        raise HTTPException(404, "Not found.")
+    return FileResponse(Path(__file__).resolve().parent.parent / "ui" / "admin" / "faq_review.html",
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.get("/admin/faq/data")
+def admin_data(request: Request):
+    _require_admin(request)
+    def read(p):
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+    review, live = read(settings.faq_review_file), read(settings.faq_file)
+    pending = bool(review) and not review.get("reviewed")
+    recheck = [e.get("question") for e in (live or {}).get("entries", []) if e.get("status") == "needs_recheck"]
+    return {"pending": pending, "review": review, "live": live, "needs_recheck": recheck, "build": dict(_build)}
+
+
+# "Make a new draft now" on the review page: the monthly build, run inside the chatbot in the background
+_build = {"running": False, "done": 0, "total": 0, "error": "", "finished": ""}
+
+
+class BuildRequest(BaseModel):
+    period: str = Field(default="last", pattern="^(last|this)$")     # last month, or this month so far
+
+
+@app.post("/admin/faq/build")
+def admin_build(req: BuildRequest, request: Request):
+    _require_admin(request)
+    from ..insights import faq_build, popular_questions as pq
+    with _queue["lock"]:
+        if _build["running"]:
+            raise HTTPException(409, "A draft is already being made.")
+        _build.update(running=True, done=0, total=0, error="", finished="")
+    month = pq.last_month() if req.period == "last" else datetime.date.today().strftime("%Y-%m")
+
+    def asker(q: str) -> dict:
+        t0 = time.perf_counter()
+        question = neutralize(faq_store.clean(q))
+        out = state["run"](question, [])
+        return _respond(out, ChatRequest(message=question, greet=False), question, [], t0, streamed=False, admin=True)
+
+    def progress(i, n):
+        _build.update(done=i, total=n)
+
+    def work():
+        try:
+            draft = faq_build.build("", "", month, settings.log_dir, method="words", pause=0, asker=asker,
+                                    starter_list=settings.starter_questions, progress=progress)
+            faq_store.write_json(settings.faq_review_file, draft)
+            _build.update(done=len(draft["entries"]), total=len(draft["entries"]))
+        except Exception as e:                            # noqa: BLE001 - shown on the review page
+            log.exception("Draft build failed")
+            _build["error"] = str(e)[:300]
+        finally:
+            _build.update(running=False, finished=datetime.datetime.now().isoformat(timespec="seconds"))
+
+    threading.Thread(target=work, daemon=True, name="faq-build").start()
+    return {"started": True, "month": month}
+
+
+class ReviewSave(BaseModel):
+    entries: list[dict] = Field(default_factory=list, max_length=40)
+
+
+@app.post("/admin/faq/save")
+def admin_save(req: ReviewSave, request: Request):
+    _require_admin(request)
+    if not settings.faq_review_file.exists():
+        raise HTTPException(404, "No draft to save.")
+    result = faq_store.save_review(settings.faq_file, settings.faq_review_file, req.entries)
+    log.info("Popular questions saved: %s of %s approved", result["approved"], result["total"])
+    return result
 
 
 @app.post("/feedback")

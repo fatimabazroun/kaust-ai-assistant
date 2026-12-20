@@ -23,6 +23,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from ksl_assistant.utils.config import load_config
@@ -177,6 +178,13 @@ def run(cfg: dict, docs_path: str, commit: str = "", force: bool = False, steps=
     state = {"commit": commit or state.get("commit"), "collection": collection, "chunks_file": str(chunk_file),
              "check_score": new_score, "previous": kept[1:], "switched": now.isoformat(timespec="seconds")}
     _write_state(state_path, state)
+    # 6. ready answers built on chunks that changed or were removed are taken offline until KSL approves them again
+    from ksl_assistant.api.faq import invalidate
+    faq_file = Path(os.environ.get("KSL_FAQ_FILE", cfg.get("faq_file", "data/faq/faq.json")))
+    rechecked = invalidate(faq_file, set(diff["changed"]) | set(diff["removed"]))
+    if rechecked:
+        lines += ["", f"Ready answers to re-check on /admin/faq ({len(rechecked)}; not shown until approved again):"] + \
+                 [f"- {q}" for q in rechecked]
     _summary(cfg, lines + ["", f"Switched: `{q['alias']}` now points to `{collection}`."])
     return {"result": "switched", "diff": diff, "state": state}
 

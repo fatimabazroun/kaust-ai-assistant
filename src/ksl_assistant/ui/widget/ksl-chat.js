@@ -21,7 +21,7 @@
  *   - Dark by default, with a light/dark switch in the header (remembered in this browser).
  *
  * Options for KSLChat.init: apiUrl (required), theme ("dark" | "light"), suggestions (starter questions),
- * teaser (text, or false for none), searchingText (shown while searching; default "Reading the KSL docs"), thinkMs (least time the thinking face shows, 1500), idleAskMs, idleEndMs.
+ * teaser (text, or false for none), thinkMs (least time the thinking face shows, 1500), idleAskMs, idleEndMs.
  *
  * No libraries: plain JavaScript; everything is drawn inside a shadow root so the docs site's CSS and the widget's
  * CSS never affect each other. Only text the server checked is ever shown as HTML; streamed text is plain text.
@@ -296,13 +296,19 @@
     "  cursor:pointer;display:flex;align-items:center;justify-content:center}",
     ".send svg{width:18px;height:18px}",
     ".send:disabled{opacity:.5;cursor:default}",
+    ".working{display:inline-flex;align-items:center;gap:8px;color:var(--muted)}",
+    ".dots{display:inline-flex;gap:4px}.dots i{width:6px;height:6px;border-radius:50%;background:currentColor;",
+    "  animation:kdot 1.2s infinite;opacity:.3}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}",
+    "@keyframes kdot{0%,80%,100%{opacity:.25}40%{opacity:1}}",
+    ".stopped{color:var(--muted);font-size:12.5px;margin:6px 0 0}",
     ".note{font-size:11px;color:var(--muted);text-align:center;padding:8px 12px 10px}",
     "@media (max-width:480px){.panel{right:8px;left:8px;width:auto;bottom:88px;height:calc(100vh - 104px)}",
     "  .teaser{display:none}}",
-    "@media (prefers-reduced-motion:reduce){.panel,.teaser{transition:none}.root.busy .strip i{animation:none}.typing::after{animation:none;content:'...'}}"
+    "@media (prefers-reduced-motion:reduce){.panel,.teaser{transition:none}.root.busy .strip i{animation:none}.typing::after{animation:none;content:'...'}.dots i{animation:none;opacity:.7}}"
   ].join("\n");
 
   var ICON = {
+    stop: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
     thumbUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v8a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1h3a4 4 0 0 0 4 -4v-1a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 3 0 0 1 -2 2h-7a3 3 0 0 1 -3 -3"/></svg>',
     thumbDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3a4 4 0 0 1 4 4v1a2 2 0 0 0 4 0v-5h3a2 2 0 0 0 2-2l-1-5a2 3 0 0 0-2-2h-7a3 3 0 0 0-3 3"/></svg>',
     trending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>',
@@ -330,7 +336,16 @@
     // shown (with moving dots) while the docs are searched, before the answer starts
     var THINK_MS = typeof opts.thinkMs === "number" ? opts.thinkMs : 1500;
     var SPEAK_MS = 900;
-    var searchingText = typeof opts.searchingText === "string" ? opts.searchingText : "Reading the KSL docs";
+    var STAGE_TEXT = { thinking: "Thinking", searching: "Checking the docs", answering: "Checking the docs" };
+    var LONG_CHAT = 8;                 // after this many questions: "This chat is getting long…" (once per chat)
+    var longNoted = false, stopCurrent = null;
+    function setSendMode(mode) {       // the send button (↑) becomes stop (■) while an answer is on its way
+      var stopping = mode === "stop";
+      send.innerHTML = stopping ? ICON.stop : ICON.up;
+      send.setAttribute("aria-label", stopping ? "Stop" : "Send");
+      send.classList.toggle("is-stop", stopping);
+      send.disabled = false;
+    }
     var IDLE_ASK = opts.idleAskMs || 2 * 60 * 1000, IDLE_END = opts.idleEndMs || 5 * 60 * 1000;
 
     var host = document.createElement("div");
@@ -503,6 +518,9 @@
           .then(function (j) {
             var qs = (Array.isArray(j.questions) ? j.questions : [])
               .filter(function (q) { return typeof q === "string" && q.trim(); });
+            // the server's starter questions ("New here?", set by KSL), unless the page passed its own
+            var st = (Array.isArray(j.starters) ? j.starters : []).filter(function (q) { return typeof q === "string" && q.trim(); });
+            if (!Array.isArray(opts.suggestions) && st.length) suggestions = st.slice(0, 3).map(function (q) { return q.trim().slice(0, 200); });
             return { month: typeof j.month === "string" ? j.month : "", questions: qs.slice(0, 8) };
           })
           .catch(function () { return { month: "", questions: [] }; });
@@ -524,7 +542,32 @@
       b.addEventListener("click", function () { if (!busy) onPick(q); });
       return b;
     }
-    function askNow(q) { setTab("chat"); input.value = q; ask(); }
+    function askNow(q) {
+      // A clicked popular or starter question: its KSL-approved ready answer at once (POST /ready, no search and no
+      // model). Without one (not approved yet, or the docs changed under it), it is asked the normal way.
+      setTab("chat");
+      if (busy) return;
+      busy = true;
+      fetch(api + "/ready", { method: "POST", headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ question: q }) })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (j) {
+          busy = false;
+          if (!j || !j.reply) { input.value = q; ask(); return; }
+          busy = true;
+          clearTimers();
+          root.querySelectorAll(".starters, .nudge").forEach(function (el) { if (el.contains(liveWho)) liveWho = null; el.remove(); });
+          addRow("user", esc(q));
+          var bubble = addRow("bot", "", "", true);
+          setFace("replying");                                // speaks briefly, then the answer is there
+          setTimeout(function () {
+            finishAnswer(bubble, q, j);
+            busy = false;
+            input.focus(); scroll(); startIdle();
+          }, SPEAK_MS);
+        });
+    }
     function showPopular() {
       pop.innerHTML = "";
       loadFaq().then(function (faq) {
@@ -633,7 +676,7 @@
     function endChat() {
       clearTimers();
       liveFace = null; liveWho = null;
-      history = [];
+      history = []; longNoted = false;
       drop("sessionStorage", STORE_KEY);
       msgs.innerHTML = "";
     }
@@ -717,6 +760,15 @@
                      kind: j.kind });
       save();
       setFace(j.kind === "refusal" ? "refused" : "done");
+      if (!longNoted && history.filter(function (t) { return t.role === "user"; }).length >= LONG_CHAT) {
+        longNoted = true;                                     // once per chat
+        setTimeout(function () {
+          if (isOpen() && history.length) {
+            addRow("bot", render("This chat is getting long. For a new topic, start a new chat with ↻."), "followup");
+            scroll();
+          }
+        }, showHelp ? 2400 : 1200);
+      }
       if (showHelp) {
         setTimeout(function () {
           if (isOpen() && history.length) { addRow("bot", render(String(j.followup)), "followup"); scroll(); }
@@ -767,13 +819,16 @@
         return j;
       });
     }
-    function askOnce(body) {
-      return fetch(api + "/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
+    function askOnce(body, signal) {
+      return fetch(api + "/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: body,
+                                    signal: signal })
         .then(jsonOrError);
     }
-    function askStream(body, onDelta) {
+    function askStream(body, onDelta, onStage, signal) {
       // Resolves with the final reply JSON. Rejects with {fallback:true} if streaming is not possible at all.
-      return fetch(api + "/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
+      // signal: pressing stop aborts the request; the server then stops the model (the GPU is free again).
+      return fetch(api + "/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: body,
+                                           signal: signal })
         .then(function (r) {
           if (!r.ok) return jsonOrError(r);
           if (!r.body || !r.body.getReader || !window.TextDecoder) throw { fallback: true };
@@ -786,6 +841,7 @@
             });
             var j; try { j = JSON.parse(data || "{}"); } catch (e) { return; }
             if (name === "delta" && typeof j.text === "string") onDelta(j.text);
+            else if (name === "stage" && typeof j.stage === "string") onStage(j.stage);
             else if (name === "done") final = j;
             else if (name === "error") failed = j.detail;
           }
@@ -811,12 +867,27 @@
       var text = input.value.trim();
       if (!text || busy) return;
       if (!pop.hidden) setTab("chat");                    // typed on the Popular tab: the answer shows in Chat
-      busy = true; send.disabled = true; input.value = ""; input.style.height = "";
+      busy = true; input.value = ""; input.style.height = "";
       clearTimers();
       root.querySelectorAll(".starters, .nudge").forEach(function (el) { if (el.contains(liveWho)) liveWho = null; el.remove(); });
       addRow("user", esc(text));
-      var bubble = addRow("bot", '<span class="typing">' + esc(searchingText) + '</span>', "", true);
+      // While working: three dots and a short phrase that follows the server's stages
+      // ("Thinking" while it decides what the message is, "Checking the docs" while it searches).
+      var bubble = addRow("bot", '<span class="working"><span class="dots"><i></i><i></i><i></i></span>' +
+                                 '<span class="phrase">' + esc(STAGE_TEXT.thinking) + "</span></span>", "", true);
+      function onStage(stage) {
+        var ph = bubble.querySelector(".phrase");
+        if (ph && STAGE_TEXT[stage]) ph.textContent = STAGE_TEXT[stage];
+      }
       setFace("thinking");
+      // The send button becomes a stop button while the answer is on its way.
+      var ctrl = window.AbortController ? new AbortController() : null, stoppedByUser = false;
+      setSendMode("stop");
+      stopCurrent = function () {
+        if (stoppedByUser) return;
+        stoppedByUser = true;
+        if (ctrl) ctrl.abort();
+      };
       var body = JSON.stringify({ message: text, history: history.slice(-20).map(function (t) {
         return t.role === "user" ? { role: "user", content: t.content } : { role: "assistant", content: t.content, sig: t.sig || "" };
       }), greet: false });
@@ -839,8 +910,11 @@
         if (held) return;                                   // a redraw is already scheduled
         if (Date.now() >= holdUntil) show();
         else held = setTimeout(show, holdUntil - Date.now());
-      })
-        .catch(function (e) { if (e && e.fallback && !started) return askOnce(body); throw e; })
+      }, onStage, ctrl && ctrl.signal)
+        .catch(function (e) {
+          if (e && e.fallback && !started && !stoppedByUser) return askOnce(body, ctrl && ctrl.signal);
+          throw e;
+        })
         .then(function (j) {
           var wait = Math.max(0, holdUntil - Date.now());
           return new Promise(function (ok) { setTimeout(ok, wait); }).then(function () {
@@ -850,9 +924,21 @@
             return new Promise(function (ok) { setTimeout(ok, SPEAK_MS); }).then(function () { finishAnswer(bubble, text, j); });
           });
         })
-        .catch(function (e) { finished = true; clearTimeout(held); failAnswer(bubble, e && e.message); })
+        .catch(function (e) {
+          finished = true; clearTimeout(held);
+          if (stoppedByUser) {
+            // Stopped: keep what was written, marked "(stopped)". It is not added to the conversation, and gets no
+            // thumbs and no "Still stuck?" (a half answer says nothing useful).
+            var so_far = streamedText(raw).trim();
+            bubble.innerHTML = (so_far ? render(so_far) : "") +
+                               '<p class="stopped">' + (so_far ? "(stopped)" : "Stopped.") + "</p>";
+            setFace("idle");
+            return;
+          }
+          failAnswer(bubble, e && e.message);
+        })
         .then(function () {
-          busy = false; send.disabled = false;
+          busy = false; stopCurrent = null; setSendMode("send");
           if (!isOpen()) { endChat(); return; }               // closed while answering: nothing is kept
           input.focus(); scroll(); startIdle();
         });
@@ -884,7 +970,7 @@
     launcher.addEventListener("click", function () { isOpen() ? close() : open(); });
     $(".close").addEventListener("click", close);
     $(".new").addEventListener("click", function () { if (!busy) { setTab("chat"); endChat(); showHistory(); input.focus(); } });
-    send.addEventListener("click", ask);
+    send.addEventListener("click", function () { if (busy) { if (stopCurrent) stopCurrent(); } else ask(); });
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
       if (e.key === "Escape") close();

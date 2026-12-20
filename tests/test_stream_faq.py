@@ -83,7 +83,36 @@ def test_faq_endpoint(monkeypatch, tmp_path):
     f.write_text(json.dumps({"month": "2027-01", "approved": True, "questions": ["How do I cancel a job?"]}))
     monkeypatch.setattr(api.settings, "faq_file", f)
     with client() as c:
-        assert c.get("/faq").json() == {"month": "2027-01", "questions": ["How do I cancel a job?"]}
+        j = c.get("/faq").json()
+        assert j["month"] == "2027-01" and j["questions"] == ["How do I cancel a job?"]
+        assert j["starters"][0] == "How do I log in to Ibex?"
+        assert c.post("/ready", json={"question": "How do I cancel a job?"}).status_code == 404   # no answer in it
+
+
+def test_ready_answers_review_and_recheck(monkeypatch, tmp_path):
+    from ksl_assistant.api import faq as store
+    live, review = tmp_path / "faq.json", tmp_path / "review.json"
+    review.write_text(json.dumps({"month": "2027-01", "entries": [
+        {"question": "How do I cancel a job?", "kind": "popular", "asked": 9, "status": "answered",
+         "answer": "On Ibex, run `scancel <job_id>`.", "system": "ibex", "chunk_keys": ["slurm#cancel"],
+         "sources": [{"url": "https://docs.hpc.kaust.edu.sa/x", "title": "Slurm"}], "pages": []},
+        {"question": "Odd one", "kind": "popular", "status": "no_answer", "answer": ""}]}))
+    monkeypatch.setattr(api.settings, "faq_file", live)
+    monkeypatch.setattr(api.settings, "faq_review_file", review)
+    monkeypatch.setattr(api.settings, "admin_token", "k" * 32)
+    with client() as c:
+        assert c.get("/admin/faq/data").status_code == 401                          # no key
+        hdr = {"X-KSL-Admin": "k" * 32}
+        assert c.get("/admin/faq/data", headers=hdr).json()["pending"] is True
+        r = c.post("/admin/faq/save", headers=hdr, json={"entries": [
+            {"question": "How do I cancel a job?", "answer": "On Ibex, run `scancel <job_id>`.", "approved": True},
+            {"question": "Odd one", "answer": "", "approved": True}]}).json()
+        assert r == {"approved": 1, "total": 2}                                     # no answer: never approved
+        j = c.post("/ready", json={"question": "how do i cancel a  job?"}).json()     # case and spacing ignored
+        assert j["ready"] and j["reply"].startswith("On Ibex") and j["request_id"] and j["sources"][0]["title"] == "Slurm"
+        assert c.get("/faq").json()["questions"] == ["How do I cancel a job?"]
+        assert store.invalidate(live, {"slurm#cancel"}) == ["How do I cancel a job?"]  # docs changed under it
+        assert c.post("/ready", json={"question": "How do I cancel a job?"}).status_code == 404
 
 
 def test_monthly_draft(tmp_path):
@@ -102,3 +131,9 @@ def test_monthly_draft(tmp_path):
     assert d["questions"] == ["How do I request a GPU on Ibex?", "Where do I install Miniconda on Shaheen III?"]
     assert d["details"][0]["asked"] == 4
     assert make_faq.last_month(datetime.date(2027, 1, 15)) == "2026-12"
+
+
+def test_draft_answers_drop_source_lines():
+    from ksl_assistant.insights.faq_build import without_sources
+    assert without_sources("On Ibex, run `scancel`.\n\nSource: [Slurm](https://docs.hpc.kaust.edu.sa/x)") == \
+        "On Ibex, run `scancel`."

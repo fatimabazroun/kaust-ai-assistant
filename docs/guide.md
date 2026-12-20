@@ -62,6 +62,23 @@ again after large docs changes (`CALIBRATE=1` in the Ibex job).
 one of the last two answers), the widget sends "Still stuck? Contact …" as its own short message after the answer,
 not inside it, and not twice in a row. Refusals already name the helpdesk.
 
+**Stop.** While an answer is on its way, the send button becomes a stop button. Stopping keeps what was written,
+marked "(stopped)"; it is left out of the conversation and gets no thumbs and no "Still stuck?". The server stops the
+model at once (the answer runs in its own thread and checks a stop signal after every piece; closing the chat does
+the same), so the next question does not wait.
+
+**While working.** Three dots and a short phrase that follows the server's stages: "Thinking" while the first step
+decides what the message is, "Checking the docs" while it searches. Short replies only ever show "Thinking".
+
+**Long chats.** The model sees the last 3 exchanges. After 8 questions the widget says once: "This chat is getting
+long. For a new topic, start a new chat with ↻."
+
+**Ready answers.** Clicking a popular or starter question first asks `POST /ready`: if KSL approved an answer for
+exactly that question on the review page, it is shown at once (no search, no model), with its sources and thumbs.
+Otherwise the question is asked the normal way. Typed questions always go through the docs. The monthly build
+(`insights/faq_build.py`, cron on the server) writes fresh answers for the review page `/admin/faq`; a docs update
+takes ready answers offline when their docs chunks changed (see deploy.md, 4b).
+
 **Was this helpful?** Under every real answer (and refusal): thumbs up or down. Thumbs down opens an optional "What
 was wrong?" line. The widget sends only the answer's request ID, the rating and the comment to `POST /feedback`;
 the server accepts only IDs it handed out in the last day, each once, and writes `logs/chatbot/feedback_<date>.jsonl`
@@ -70,6 +87,10 @@ scores, flags), which is where a review starts. Counts and the thumbs-down comme
 (`python -m ksl_assistant.insights.security_report`). This is the first step of the improvement loop: thumbs-down
 answers are reviewed, sorted by cause (docs gap, search missed the chunk, model mistake, wrong scope) and added to
 the benchmark questions.
+
+**"No" after "Anything else?"** When the assistant has just asked whether the visitor needs anything else, the model
+tells a "no" (any wording) apart from a "yes": "no" gets "Alright, glad I could help. If anything else comes up, just
+ask.", "yes" gets "What do you need help with?". A bare "no" with nothing asked before gets "How can I help you?".
 
 **"What can you help me with?"** In any wording, the model labels it and the app shows a fixed list of what the
 assistant covers (getting started, running jobs, software, storage), the source links, the email help and the Popular

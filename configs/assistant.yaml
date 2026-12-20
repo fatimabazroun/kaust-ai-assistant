@@ -33,7 +33,13 @@ service:
   max_waiting: 8                             # KSL_MAX_WAITING - questions allowed to wait for the GPU
   log_dir: logs/chatbot                      # KSL_LOG_DIR - daily review logs (secrets removed)
   log_retention_days: 90                     # KSL_LOG_RETENTION_DAYS
-  faq_file: data/faq/faq.json                # KSL_FAQ_FILE - the approved "Popular this month" list
+  faq_file: data/faq/faq.json                # KSL_FAQ_FILE - the approved popular questions and ready answers
+  faq_review_file: data/faq/review.json      # KSL_FAQ_REVIEW_FILE - this month's draft for the review page /admin/faq
+  starter_questions:                         # KSL_STARTER_QUESTIONS (separated by |) - "New here?" in the widget
+    - How do I log in to Ibex?
+    - How do I submit a job on Shaheen III?
+    - Where should I install my conda environments?
+  # KSL_ADMIN_TOKEN (environment only, never in this file): turns on /admin/faq and the monthly build
   link_allow: kaust.edu.sa,github.com/kaust-rccl   # KSL_LINK_ALLOW - the only links kept clickable
   trust_proxy: false                         # KSL_TRUST_PROXY - read X-Forwarded-For (only behind our own proxy)
   # KSL_HISTORY_SECRET (environment only, never in a file): the key that signs replies. Set it in production.

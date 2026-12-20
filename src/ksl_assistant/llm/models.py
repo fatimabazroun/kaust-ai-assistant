@@ -136,6 +136,8 @@ class FakeModel:
             conv = last.split("Conversation:", 1)[-1].rsplit("Last message:", 1)[0].lower()
             msg = last.rsplit("Last message:", 1)[-1].strip()
             low = msg.lower().strip(" .!?")
+            if low in ("no", "nope", "that's all", "nothing else") and "ended with the question" in last:
+                return {"text": "DONE", "truncated": False, "ms": 0}
             if low in ("no", "yes", "hmm", "i am stuck", "help", "hi"):            # stands in for the model's judgment
                 return {"text": "NONE", "truncated": False, "ms": 0}
             if low.startswith("thank"):
