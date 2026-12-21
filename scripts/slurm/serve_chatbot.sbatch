@@ -167,20 +167,25 @@ if [ "${SMOKE:-0}" = "1" ]; then
     python3 scripts/smoke_test.py --url "http://127.0.0.1:$PORT" --out "logs/smoke-$SLURM_JOB_ID.md" \
         --oos data/check/out_of_scope_questions.jsonl || echo "WARNING: smoke test failed"
 fi
-[ "${LOADTEST:-0}" = "1" ] && TESTS=${TESTS:-load}
+if [ "${LOADTEST:-0}" = "1" ]; then TESTS=${TESTS:-load}; fi
 if [ -n "${TESTS:-}" ]; then
     # MLflow: the numbers go next to the earlier experiments (folder store, no server; evaluation/mlflow_log.py)
     if [ -z "${MLFLOW_TRACKING_URI:-}" ]; then
-        MLFLOW_TRACKING_URI=/ibex/user/$USER/ksl-ai-assistant/mlflow_tracking
+        MLFLOW_TRACKING_URI=/ibex/user/${USER:-$(whoami)}/ksl-ai-assistant/mlflow_tracking
         [ -d "$MLFLOW_TRACKING_URI" ] || MLFLOW_TRACKING_URI=$PWD/mlflow_tracking
         export MLFLOW_TRACKING_URI
     fi
     export MLFLOW_ALLOW_FILE_STORE=true
-    LABEL=${TESTS_LABEL:-${LOADTEST_LABEL:-$([ "$SEARCH_GPU" = "1" ] && echo 2gpu || echo 1gpu)$([ "${VLLM_EAGER:-1}" = "0" ] && echo -cudagraphs)}}
+    # the results file's name: 1gpu / 2gpu, plus -cudagraphs (plain if/else: with set -e, a failed test in
+    # $(...) would stop the job)
+    if [ "$SEARCH_GPU" = "1" ]; then LABEL=2gpu; else LABEL=1gpu; fi
+    if [ "${VLLM_EAGER:-1}" = "0" ]; then LABEL="$LABEL-cudagraphs"; fi
+    LABEL=${TESTS_LABEL:-${LOADTEST_LABEL:-$LABEL}}
+    if [ "$SEARCH_GPU" = "1" ]; then GPUS_TEXT="2 (vLLM / search)"; else GPUS_TEXT="1 (shared)"; fi
     echo "Tests '$TESTS' ($LABEL) ... | $(date)"
     python3 -u -m ksl_assistant.evaluation.checks --api "http://127.0.0.1:$PORT" --tests "$TESTS" \
         --users "${LOADTEST_USERS:-1,4,8,16,32}" --label "$LABEL" \
-        --setup "GPUs: $([ "$SEARCH_GPU" = "1" ] && echo "2 (vLLM / search)" || echo "1 (shared)"), \
+        --setup "GPUs: $GPUS_TEXT, \
 eager: ${VLLM_EAGER:-1}, quantization: ${VLLM_QUANT:-bf16}, KSL_MAX_PARALLEL: ${KSL_MAX_PARALLEL:-8}, job $SLURM_JOB_ID" \
         || echo "WARNING: the tests failed"
     echo "Tests done: results/checks_${LABEL}_*.md | $(date)"

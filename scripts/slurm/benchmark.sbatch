@@ -128,7 +128,7 @@ elif [ "$PHASE" = "judge" ]; then
         --out "results/benchmark/report-$SLURM_JOB_ID.md"
     # MLflow: the numbers go next to the earlier experiments (folder store, no server; evaluation/mlflow_log.py)
     if [ -z "${MLFLOW_TRACKING_URI:-}" ]; then
-        MLFLOW_TRACKING_URI=/ibex/user/$USER/ksl-ai-assistant/mlflow_tracking
+        MLFLOW_TRACKING_URI=/ibex/user/${USER:-$(whoami)}/ksl-ai-assistant/mlflow_tracking
         [ -d "$MLFLOW_TRACKING_URI" ] || MLFLOW_TRACKING_URI=$PWD/mlflow_tracking
         export MLFLOW_TRACKING_URI
     fi
