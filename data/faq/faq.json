@@ -1,0 +1,108 @@
+{
+  "month": "2026-11",
+  "updated": "2026-12-21T15:34:41",
+  "entries": [
+    {
+      "kind": "starter",
+      "asked": 0,
+      "system": "Ibex",
+      "sources": [
+        {
+          "title": "Login nodes",
+          "url": "https://docs.hpc.kaust.edu.sa/systems/ibex/login_node.html#login-nodes",
+          "section": "",
+          "system": "Ibex"
+        }
+      ],
+      "pages": [
+        "https://docs.hpc.kaust.edu.sa/training/ibex_101_handson_lab.html",
+        "https://docs.hpc.kaust.edu.sa/systems/ibex/login_node.html"
+      ],
+      "chunk_keys": [
+        "training/ibex_101_handson_lab#contact-us",
+        "systems/ibex/login_node#login-nodes",
+        "quickstart/ibex#ibex",
+        "training/ibex_101_essentials#ibex-user-name",
+        "systems/ibex/login_node#login-to-ibex-from-workstation-laptop"
+      ],
+      "question": "How do I log in to Ibex?",
+      "answer": "On Ibex, log in by connecting via SSH to one of the three login nodes using your KAUST username (lowercase) and password. Choose the node based on your task:\n\n1. **CPU jobs**: Connect to `ilogin`\n   ```bash\n   ssh -X <your_username>@ilogin.ibex.kaust.edu.sa\n   ```\n2. **GPU jobs**: Connect to `glogin`\n   ```bash\n   ssh -X <your_username>@glogin.ibex.kaust.edu.sa\n   ```\n3. **IDE/VS Code file access**: Connect to `vscode`\n   ```bash\n   ssh -X <your_username>@vscode.ibex.kaust.edu.sa\n   ```\n\nEnsure an SSH client is installed on your local machine (Terminal on macOS/Linux; PuTTY, MobaXTerm, or GitBash on Windows). If you are an external collaborator, request VPN access with the destination \"ibex-login\" enabled.",
+      "approved": true,
+      "status": "ok"
+    },
+    {
+      "kind": "starter",
+      "asked": 0,
+      "system": "Shaheen III",
+      "sources": [
+        {
+          "title": "Shaheen III",
+          "url": "https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html#shaheen-iii-example-jobscripts",
+          "section": "Shaheen III example jobscripts",
+          "system": "Shaheen III"
+        }
+      ],
+      "pages": [
+        "https://docs.hpc.kaust.edu.sa/quickstart/shaheen3.html",
+        "https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html"
+      ],
+      "chunk_keys": [
+        "quickstart/shaheen3#shaheen-iii-example-jobscripts",
+        "soft_env/job_schd/slurm/commands#specifying-resources",
+        "quickstart/shaheen3#shaheen-iii",
+        "quickstart/ibex#ibex",
+        "soft_env/job_schd/slurm/shaheen_pre_post_jobs#requesting-a-gpu-with-graphics-support"
+      ],
+      "question": "How do I submit a job on Shaheen III?",
+      "answer": "On Shaheen III, submit a job by creating a SLURM jobscript in the `/scratch/$USER` directory (required because `/home` is not mounted on compute nodes) and running the `sbatch` command.\n\n1.  Create a jobscript file (e.g., `cpu_shaheen3.slurm`) in `/scratch/$USER` with the necessary `#SBATCH` directives for resources (time, partition, nodes, tasks) and the commands to run.\n    ```bash\n    #!/bin/bash\n    #SBATCH --time=00:10:00\n    #SBATCH --partition=workq\n    #SBATCH --nodes=1\n    #SBATCH --ntasks=192\n    #SBATCH --hint=nomultithread\n\n    srun -n ${SLURM_NTASKS} --hint=nomultithread /bin/hostname\n    ```\n2.  Submit the job using `sbatch`.\n    ```bash\n    sbatch cpu_shaheen3.slurm\n    ```",
+      "approved": true,
+      "status": "ok"
+    },
+    {
+      "kind": "starter",
+      "asked": 0,
+      "system": "both",
+      "sources": [
+        {
+          "title": "Data Science on Ibex",
+          "url": "https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/datascience.html#is-there-a-conda-module-that-i-should-use",
+          "section": "Is there a Conda module that I should use?",
+          "system": "Ibex"
+        },
+        {
+          "title": "Ibex 101 Essentials: Onboarding & Real-Time Training",
+          "url": "https://docs.hpc.kaust.edu.sa/training/ibex_101_essentials.html#nomination-of-your-principal-investigator",
+          "section": "4. Nomination of your principal investigator",
+          "system": "Ibex"
+        },
+        {
+          "title": "Filesystems",
+          "url": "https://docs.hpc.kaust.edu.sa/systems/ibex/filesystem.html#filesystems",
+          "section": "",
+          "system": "Ibex"
+        },
+        {
+          "title": "Using conda on Shaheen III",
+          "url": "https://docs.hpc.kaust.edu.sa/soft_env/prog_env/python_package_management/conda/shaheen3.html#using-conda-on-shaheen-iii",
+          "section": "",
+          "system": "Shaheen III"
+        }
+      ],
+      "pages": [
+        "https://docs.hpc.kaust.edu.sa/soft_env/prog_env/modulesystem/ibex/datascience.html",
+        "https://docs.hpc.kaust.edu.sa/soft_env/prog_env/python_package_management/conda/shaheen3.html"
+      ],
+      "chunk_keys": [
+        "soft_env/prog_env/modulesystem/ibex/datascience#is-there-a-conda-module-that-i-should-use",
+        "soft_env/prog_env/python_package_management/conda/shaheen3#using-conda-on-shaheen-iii",
+        "training/ibex_101_essentials#nomination-of-your-principal-investigator",
+        "systems/ibex/filesystem#filesystems",
+        "soft_env/prog_env/python_package_management/conda/ibex#creating-a-basic-environment"
+      ],
+      "question": "Where should I install my conda environments?",
+      "answer": "On Ibex:\nConda environments should be installed inside a project directory in your Ibex scratch directory (`/ibex/user/$USER`) for optimal performance. Installing Conda environments in the home directory (`/home/$USER`) is strongly discouraged due to quota limits and performance issues.\n\nOn Shaheen III:\nThe documentation recommends installing the Miniconda base environment in the high IOPS tier of the Shaheen III filesystem (specifically within `$MY_SW`), but it does not explicitly specify where to install individual Conda environments beyond the base installation location.",
+      "approved": true,
+      "status": "ok"
+    }
+  ]
+}
