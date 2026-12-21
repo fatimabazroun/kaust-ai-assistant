@@ -69,6 +69,12 @@ more wait for a free slot, and the widget then says "Lots of questions right now
 the docs" (no place in line, like other chat assistants); beyond that a visitor is asked to try again in a minute. "Make a new draft now" uses the
 same slots: 4 questions at once, straight to the search (they are clean questions, so no understand step).
 
+**Load test.** `python -m ksl_assistant.evaluation.load_test --api http://<node>:<port>` (with `KSL_ADMIN_TOKEN`
+from the chatbot job's log) sends benchmark questions from 1, 4, 8, 16, 32 and 64 users at once to the running
+chatbot and reports, per level: answers OK / busy / errors, time to the first words and to the full answer (median
+and p90), how many had to wait, and answers per minute (`results/load_test_<time>.md`). Its questions are not
+logged and skip the rate limit. Use it to set `KSL_MAX_PARALLEL` and `KSL_MAX_WAITING`.
+
 **Stop.** While an answer is on its way, the send button becomes a stop button. Stopping keeps what was written,
 marked "(stopped)"; it is left out of the conversation and gets no thumbs and no "Still stuck?". The server stops the
 model at once (the answer runs in its own thread and checks a stop signal after every piece; closing the chat does

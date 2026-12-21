@@ -410,6 +410,7 @@ def chat_stream(req: ChatRequest, request: Request):
     question, history = _admit(req, request)
     stop = threading.Event()
     rid = request.state.rid
+    admin = _is_admin(request)          # the load test and the monthly build: not logged, no rate limit
 
     async def events():
         # The answer is made in its own thread and handed over piece by piece. When the visitor presses stop or
@@ -456,7 +457,8 @@ def chat_stream(req: ChatRequest, request: Request):
                                                      "contact help@hpc.kaust.edu.sa."})
                     break
                 if kind == "done":
-                    yield _event("done", _respond(value, req, question, history, t0, streamed=True, rid=rid))
+                    yield _event("done", _respond(value, req, question, history, t0, streamed=True, rid=rid,
+                                                  admin=admin))
                 elif kind == "delta":
                     yield _event("delta", {"text": value})
                 else:
