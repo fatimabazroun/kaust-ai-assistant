@@ -37,7 +37,14 @@ def _search_result(question, hits, ms):
 class Assistant:
     def __init__(self, s, model=None, searcher=None):
         from ..llm.models import load_model
-        self.lock = threading.Lock()                    # one GPU: one answer at a time (hf backend)
+        # Many users: the search (reranker on this GPU) runs one at a time; model calls run in parallel when a
+        # vLLM server answers them (up to KSL_MAX_PARALLEL), but one at a time for the in-process model (hf), which
+        # shares one lock with the search.
+        self.search_lock = threading.Lock()
+        parallel = max(1, int(getattr(s, "max_parallel", 8) or 1))
+        self.gen_slots = (threading.BoundedSemaphore(parallel) if getattr(s, "backend", "") == "vllm"
+                          else self.search_lock)
+        self.lock = self.search_lock
         self.system_prompt = load(s.system_prompt)
         if searcher is None:
             from ..retrieval.search import Searcher
@@ -80,6 +87,8 @@ class FakeAssistant:
         self.system_prompt = "fake system prompt"
         self.description = "fake assistant (KSL_BACKEND=fake)"
         self.refuse_below = None
+        self.search_lock = threading.Lock()
+        self.gen_slots = threading.BoundedSemaphore(max(1, int(getattr(s, "max_parallel", 8) or 1)) if s else 8)
 
     def search(self, question: str) -> dict:
         q = question.lower()

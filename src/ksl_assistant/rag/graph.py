@@ -84,6 +84,7 @@ APP_REPLIES = set(NOT_A_QUESTION.values()) | {NONE_AGAIN}
 
 
 class State(TypedDict, total=False):
+    skip_understand: bool   # the monthly draft: questions go straight to the search
     message: str            # what the user just typed
     history: list           # earlier turns [{"role", "content"}], oldest first
     question: str           # standalone question used for the search (the message itself, or its rewrite)
@@ -103,9 +104,15 @@ def _recent(history, n_exchanges):
 
 
 def build_graph(engine):
-    lock = getattr(engine, "lock", None) or threading.Lock()
+    # Several conversations at once (many users): the docs search runs one at a time (its reranker is on the GPU in
+    # this process, and takes well under a second), while model calls run in parallel up to the engine's limit
+    # (vLLM serves many at once; the 4-bit in-process model shares one lock with the search, so one at a time).
+    search_lock = getattr(engine, "search_lock", None) or getattr(engine, "lock", None) or threading.Lock()
+    gen_slots = getattr(engine, "gen_slots", None) or search_lock
 
     def needs_rewrite(state: State) -> str:
+        if state.get("skip_understand"):                     # the monthly draft: clean, standalone questions
+            return "search"
         if state.get("history") or len(state["message"].split()) <= SHORT_WORDS:
             return "rewrite"
         return "search"
@@ -125,7 +132,8 @@ def build_graph(engine):
         msgs = [{"role": "system", "content": REWRITE_PROMPT},
                 {"role": "user", "content": f"Rewrite\n\nConversation:\n<conversation>\n{conv}\n</conversation>{note}"
                                             f"\n\nLast message: {neutralize(state['message'])}"}]
-        out = engine.generate(msgs, max_new_tokens=80)
+        with gen_slots:
+            out = engine.generate(msgs, max_new_tokens=80)
         label = re.sub(r"[^A-Z]", "", out["text"].strip().upper())
         timing = {**state.get("timing", {}), "rewrite_ms": out["ms"]}
         if label in NOT_A_QUESTION and len(out["text"].strip()) <= 16:      # not a question: no search, no answer
@@ -143,7 +151,8 @@ def build_graph(engine):
 
     def search(state: State) -> State:
         q = state.get("question") or state["message"]
-        s = engine.search(q)
+        with search_lock:
+            s = engine.search(q)
         return {"question": q, "search": s, "timing": {**state.get("timing", {}), "search_ms": s["search_ms"]}}
 
     def messages(state: State) -> list:
@@ -167,7 +176,8 @@ def build_graph(engine):
         if quick_refusal(state):
             return {"answer": REFUSAL, "truncated": False, "quick_refusal": True,
                     "timing": {**state.get("timing", {}), "generation_ms": 0}}
-        out = engine.generate(messages(state))
+        with gen_slots:
+            out = engine.generate(messages(state))
         return {"answer": out["text"], "truncated": out["truncated"],
                 "timing": {**state.get("timing", {}), "generation_ms": out["ms"]}}
 
@@ -181,45 +191,55 @@ def build_graph(engine):
     g.add_edge("answer", END)
     graph = g.compile()
 
-    def run(message: str, history: list) -> State:
-        with lock:                       # one GPU: one conversation turn at a time
-            return graph.invoke({"message": message, "history": history, "timing": {}})
+    def run(message: str, history: list, understand: bool = True) -> State:
+        return graph.invoke({"message": message, "history": history, "timing": {},
+                             "skip_understand": not understand})
 
     def run_stream(message: str, history: list, stop=None):
         """The same steps as the graph, one by one, so the widget can show each stage:
         "thinking" (the understand step), "searching" (the docs), "answering" (text arrives). Stops between steps
         when the visitor presses stop or leaves (stop is set)."""
         stopped = lambda: stop is not None and stop.is_set()          # noqa: E731
-        with lock:
-            state = {"message": message, "history": history, "timing": {}}
-            if needs_rewrite(state) == "rewrite":
-                yield "stage", "thinking"
-                state.update(rewrite(state))
-                if state.get("intent"):              # not a question: the app's short reply
-                    yield "done", state
-                    return
-            if stopped():
+        state = {"message": message, "history": history, "timing": {}}
+        if needs_rewrite(state) == "rewrite":
+            yield "stage", "thinking"
+            state.update(rewrite(state))
+            if state.get("intent"):              # not a question: the app's short reply
+                yield "done", state
                 return
-            yield "stage", "searching"
-            state.update(search(state))
-            if stopped():
-                return
-            yield "stage", "answering"
-            t0 = time.perf_counter()
-            parts = []
-            if quick_refusal(state):
-                state["quick_refusal"] = True
-                parts.append(REFUSAL)
-            else:
+        if stopped():
+            return
+        yield "stage", "searching"
+        state.update(search(state))
+        if stopped():
+            return
+        yield "stage", "answering"
+        t0 = time.perf_counter()
+        parts = []
+        if quick_refusal(state):
+            state["quick_refusal"] = True
+            parts.append(REFUSAL)
+        else:
+            # a free slot to write the answer (vLLM: up to the limit at once). When all are busy, the widget says
+            # "Lots of questions right now" while this waits; stop still works while waiting.
+            if not gen_slots.acquire(blocking=False):
+                yield "stage", "waiting"
+                while not gen_slots.acquire(timeout=0.5):
+                    if stopped():
+                        return
+                yield "stage", "answering"
+            try:
                 for piece in engine.generate_stream(messages(state), stop=stop):
-                    if stopped():                    # the model stops generating: the GPU is free again
+                    if stopped():                # the model stops generating: the slot is free again
                         return
                     parts.append(piece)
                     yield "delta", piece
-            state["answer"] = "".join(parts).strip()
-            state["truncated"] = False
-            state["timing"] = {**state.get("timing", {}), "generation_ms": round((time.perf_counter() - t0) * 1000)}
-            yield "done", state
+            finally:
+                gen_slots.release()
+        state["answer"] = "".join(parts).strip()
+        state["truncated"] = False
+        state["timing"] = {**state.get("timing", {}), "generation_ms": round((time.perf_counter() - t0) * 1000)}
+        yield "done", state
 
     run.stream = run_stream
     return run

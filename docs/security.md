@@ -90,7 +90,8 @@ fixed pipeline rather than an open agent loop, which removes most of the risk th
 | `KSL_TRUST_PROXY` | `0` | `1` only when the service runs behind KSL's own proxy |
 | `KSL_MODEL_REVISION` | `main` | Set to the tested Hugging Face commit of Qwen3.8-27B |
 | `KSL_LOG_RETENTION_DAYS` | `90` | How long review logs are kept |
-| `KSL_MAX_BODY_BYTES`, `KSL_MAX_HISTORY_CHARS`, `KSL_MAX_WAITING` | 65536, 12000, 8 | Size and queue limits |
+| `KSL_MAX_BODY_BYTES`, `KSL_MAX_HISTORY_CHARS`, `KSL_MAX_WAITING` | 65536, 12000, 50 | Size and queue limits |
+| `KSL_MAX_PARALLEL` | 8 | Answers written at once with vLLM (the in-process model: 1); beyond that up to `KSL_MAX_WAITING` wait |
 
 ## Reporting a problem
 

@@ -59,7 +59,8 @@ class Settings:
     max_history_turns: int = 20
     max_history_chars: int = 12000
     max_body_bytes: int = 65536
-    max_waiting: int = 8
+    max_waiting: int = 50
+    max_parallel: int = 8              # KSL_MAX_PARALLEL: answers written at once (vLLM backend; hf is always 1)
     log_dir: Path = field(default_factory=lambda: _path("logs/chatbot"))
     log_retention_days: int = 90
     faq_file: Path = field(default_factory=lambda: _path("data/faq/faq.json"))
@@ -109,7 +110,8 @@ class Settings:
             max_history_turns=int(pick("KSL_MAX_HISTORY_TURNS", v, "max_history_turns", 20)),
             max_history_chars=int(pick("KSL_MAX_HISTORY_CHARS", v, "max_history_chars", 12000)),
             max_body_bytes=int(pick("KSL_MAX_BODY_BYTES", v, "max_body_bytes", 65536)),
-            max_waiting=int(pick("KSL_MAX_WAITING", v, "max_waiting", 8)),
+            max_waiting=int(pick("KSL_MAX_WAITING", v, "max_waiting", 50)),
+            max_parallel=int(pick("KSL_MAX_PARALLEL", v, "max_parallel", 8)),
             log_dir=_path(pick("KSL_LOG_DIR", v, "log_dir", "logs/chatbot")),
             log_retention_days=int(pick("KSL_LOG_RETENTION_DAYS", v, "log_retention_days", 90)),
             faq_file=_path(pick("KSL_FAQ_FILE", v, "faq_file", "data/faq/faq.json")),

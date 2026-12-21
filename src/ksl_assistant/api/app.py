@@ -295,8 +295,11 @@ def _admit(req: ChatRequest, request: Request):
 
 
 def _enter_queue(request: Request = None):
-    with _queue["lock"]:                              # LLM10: a short queue, not an endless one
-        if _queue["waiting"] >= settings.max_waiting:
+    # LLM10: a short queue, not an endless one. "waiting" counts every question in progress: up to max_parallel
+    # are answered at once (vLLM; 1 for the in-process model) and up to max_waiting more wait for a free slot.
+    parallel = settings.max_parallel if settings.backend == "vllm" else 1
+    with _queue["lock"]:
+        if _queue["waiting"] >= settings.max_waiting + parallel:
             _security_event("queue_full", request)
             raise HTTPException(503, "The assistant is busy right now. Please try again in a minute.")
         _queue["waiting"] += 1
@@ -552,7 +555,7 @@ def admin_build(req: BuildRequest, request: Request):
     def asker(q: str) -> dict:
         t0 = time.perf_counter()
         question = neutralize(faq_store.clean(q))
-        out = state["run"](question, [])
+        out = state["run"](question, [], understand=False)     # clean standalone questions: straight to search
         return _respond(out, ChatRequest(message=question, greet=False), question, [], t0, streamed=False, admin=True)
 
     def progress(i, n):
@@ -561,7 +564,8 @@ def admin_build(req: BuildRequest, request: Request):
     def work():
         try:
             draft = faq_build.build("", "", month, settings.log_dir, method="words", pause=0, asker=asker,
-                                    starter_list=settings.starter_questions, progress=progress)
+                                    starter_list=settings.starter_questions, progress=progress,
+                                    workers=4 if settings.backend == "vllm" else 1)
             faq_store.write_json(settings.faq_review_file, draft)
             _build.update(done=len(draft["entries"]), total=len(draft["entries"]))
         except Exception as e:                            # noqa: BLE001 - shown on the review page

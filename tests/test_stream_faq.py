@@ -59,7 +59,7 @@ def test_stream_checks_still_apply(monkeypatch):
 
 
 def test_stream_busy_gives_error_event(monkeypatch):
-    monkeypatch.setitem(api._queue, "waiting", api.settings.max_waiting)
+    monkeypatch.setitem(api._queue, "waiting", api.settings.max_waiting + 1)     # 1 answering + the full queue
     with client() as c:
         ev = events(c.post("/chat/stream", json={"message": "how do i cancel a slurm job?"}).text)
     assert ev == [("error", {"detail": "The assistant is busy right now. Please try again in a minute."})]

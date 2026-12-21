@@ -16,7 +16,7 @@ Nothing goes live here: only "Save approved" on the review page changes what vis
 
 Run it on the 1st of each month (cron on the KSL server, see docs/deploy.md).
 
-Libraries: argparse, datetime, json, os, re, smtplib, time, urllib (built in).
+Libraries: argparse, concurrent.futures, datetime, json, os, re, smtplib, time, urllib (built in).
 """
 import argparse
 import datetime
@@ -26,6 +26,7 @@ import re
 import smtplib
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -55,7 +56,8 @@ def starters(api: str) -> list:
 
 
 def build(api: str, token: str, month: str, log_dir: Path, top: int = 8, min_count: int = 2,
-          method: str = "embed", pause: float = 1.0, asker=None, starter_list=None, progress=None) -> dict:
+          method: str = "embed", pause: float = 1.0, asker=None, starter_list=None, progress=None,
+          workers: int = 4) -> dict:
     """asker(question) -> the /chat reply as a dict; by default over HTTP to the running chatbot. The review page's
     "Make a new draft now" button passes the chatbot's own function instead (no HTTP, same answers)."""
     asker = asker or (lambda q: ask(api, token, q))
@@ -65,21 +67,30 @@ def build(api: str, token: str, month: str, log_dir: Path, top: int = 8, min_cou
     seen = {t["question"].lower() for t in todo}
     todo += [{"question": q, "kind": "starter", "asked": 0}
              for q in (starter_list if starter_list is not None else starters(api)) if q.lower() not in seen]
-    entries = []
-    for i, t in enumerate(todo):
-        if progress:
-            progress(i, len(todo))
+    def one(t):
         try:
             j = asker(t["question"])
         except Exception as e:                       # noqa: BLE001 - recorded in the draft, the run goes on
-            entries.append({**t, "status": f"error: {e}", "answer": "", "approved": False})
-            continue
+            return {**t, "status": f"error: {e}", "answer": "", "approved": False}
         full = j.get("kind") == "answer"
-        entries.append({**t, "question": clean(t["question"]), "answer": without_sources(j.get("reply", "")) if full else "",
-                        "status": "answered" if full else "no_answer",
-                        "system": j.get("system", ""), "sources": j.get("sources", []), "pages": j.get("pages", []),
-                        "chunk_keys": j.get("chunk_keys", []), "approved": False})
-        time.sleep(pause)
+        if pause:
+            time.sleep(pause)
+        return {**t, "question": clean(t["question"]), "answer": without_sources(j.get("reply", "")) if full else "",
+                "status": "answered" if full else "no_answer",
+                "system": j.get("system", ""), "sources": j.get("sources", []), "pages": j.get("pages", []),
+                "chunk_keys": j.get("chunk_keys", []), "approved": False}
+
+    # several questions at once (vLLM answers them in parallel); the draft keeps the original order
+    entries, done = [None] * len(todo), 0
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {pool.submit(one, t): i for i, t in enumerate(todo)}
+        if progress:
+            progress(0, len(todo))
+        for f in as_completed(futures):
+            entries[futures[f]] = f.result()
+            done += 1
+            if progress:
+                progress(done, len(todo))
     return {"month": month, "created": datetime.datetime.now().isoformat(timespec="seconds"),
             "total_questions": len(questions), "entries": entries}
 

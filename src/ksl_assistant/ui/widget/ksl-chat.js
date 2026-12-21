@@ -336,7 +336,8 @@
     // shown (with moving dots) while the docs are searched, before the answer starts
     var THINK_MS = typeof opts.thinkMs === "number" ? opts.thinkMs : 1500;
     var SPEAK_MS = 900;
-    var STAGE_TEXT = { thinking: "Thinking", searching: "Checking the docs", answering: "Checking the docs" };
+    var STAGE_TEXT = { thinking: "Thinking", searching: "Checking the docs", answering: "Checking the docs",
+                       waiting: "Lots of questions right now, one moment" };
     var LONG_CHAT = 8;                 // after this many questions: "This chat is getting long…" (once per chat)
     var longNoted = false, stopCurrent = null;
     function setSendMode(mode) {       // the send button (↑) becomes stop (■) while an answer is on its way

@@ -62,6 +62,13 @@ again after large docs changes (`CALIBRATE=1` in the Ibex job).
 one of the last two answers), the widget sends "Still stuck? Contact …" as its own short message after the answer,
 not inside it, and not twice in a row. Refusals already name the helpdesk.
 
+**Many users at once.** The docs search runs one at a time (its reranker is on the GPU inside the chatbot; each
+search takes well under a second). Writing answers runs in parallel: up to `KSL_MAX_PARALLEL` (8) at once with
+vLLM, which batches them on the GPU; the in-process 4-bit model stays one at a time. Up to `KSL_MAX_WAITING` (50)
+more wait for a free slot, and the widget then says "Lots of questions right now, one moment" instead of "Checking
+the docs" (no place in line, like other chat assistants); beyond that a visitor is asked to try again in a minute. "Make a new draft now" uses the
+same slots: 4 questions at once, straight to the search (they are clean questions, so no understand step).
+
 **Stop.** While an answer is on its way, the send button becomes a stop button. Stopping keeps what was written,
 marked "(stopped)"; it is left out of the conversation and gets no thumbs and no "Still stuck?". The server stops the
 model at once (the answer runs in its own thread and checks a stop signal after every piece; closing the chat does

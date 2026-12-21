@@ -30,7 +30,10 @@ service:
   max_history_turns: 20                      # KSL_MAX_HISTORY_TURNS
   max_history_chars: 12000                   # KSL_MAX_HISTORY_CHARS
   max_body_bytes: 65536                      # KSL_MAX_BODY_BYTES
-  max_waiting: 8                             # KSL_MAX_WAITING - questions allowed to wait for the GPU
+  max_parallel: 8                            # KSL_MAX_PARALLEL - answers written at once (vLLM serves up to 16;
+                                             #   the in-process hf model is always 1)
+  max_waiting: 50                            # KSL_MAX_WAITING - questions allowed to wait for a free slot (the widget
+                                             #   says "Lots of questions right now"); beyond that: "busy, try again"
   log_dir: logs/chatbot                      # KSL_LOG_DIR - daily review logs (secrets removed)
   log_retention_days: 90                     # KSL_LOG_RETENTION_DAYS
   faq_file: data/faq/faq.json                # KSL_FAQ_FILE - the approved popular questions and ready answers

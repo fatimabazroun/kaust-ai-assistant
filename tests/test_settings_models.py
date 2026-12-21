@@ -138,3 +138,56 @@ def test_graph_quick_refusal_skips_the_model():
     assert events[-1][1]["answer"] == REFUSAL and not [e for e in events if e[0] == "delta"] and Engine.calls == 0
     assert run("how do I cancel a job?", [])["answer"] == "On Ibex, x." and Engine.calls == 1
 
+
+
+def test_answers_run_in_parallel_but_search_one_at_a_time():
+    import threading, time
+    from ksl_assistant.rag.graph import build_graph
+
+    class Engine:
+        system_prompt, refuse_below = "s", None
+        search_lock, gen_slots = threading.Lock(), threading.BoundedSemaphore(4)
+        searching = 0; max_searching = 0
+
+        def search(self, q):
+            Engine.searching += 1
+            Engine.max_searching = max(Engine.max_searching, Engine.searching)
+            time.sleep(0.02)
+            Engine.searching -= 1
+            return {"hits": [{"key": "k", "score": 1.0}], "chunk_keys": ["k"], "chunk_systems": ["Ibex"],
+                    "user_message": q, "search_ms": 20}
+
+        def generate(self, msgs, max_new_tokens=None):
+            time.sleep(0.3)
+            return {"text": "On Ibex, x.", "truncated": False, "ms": 300}
+
+    run = build_graph(Engine())
+    t0 = time.perf_counter()
+    threads = [threading.Thread(target=run, args=(f"how do I submit job number {i} on ibex please", [], False))
+               for i in range(4)]
+    [t.start() for t in threads]; [t.join() for t in threads]
+    assert time.perf_counter() - t0 < 0.9                  # 4 answers of 0.3 s at once, not 1.2 s one by one
+    assert Engine.max_searching == 1                       # the search never ran twice at the same time
+
+
+def test_stream_says_waiting_when_all_slots_are_busy():
+    import threading
+    from ksl_assistant.rag.graph import build_graph
+
+    class Engine:
+        system_prompt, refuse_below = "s", None
+        search_lock, gen_slots = threading.Lock(), threading.BoundedSemaphore(1)
+
+        def search(self, q):
+            return {"hits": [{"key": "k", "score": 1.0}], "chunk_keys": ["k"], "chunk_systems": ["Ibex"],
+                    "user_message": q, "search_ms": 1}
+
+        def generate_stream(self, msgs, max_new_tokens=None, stop=None):
+            yield "On Ibex, x."
+
+    eng = Engine()
+    run = build_graph(eng)
+    eng.gen_slots.acquire()                                  # another visitor is being answered
+    threading.Timer(0.6, eng.gen_slots.release).start()      # ... and finishes
+    stages = [v for k, v in run.stream("how do I submit a job on ibex please tell me", []) if k == "stage"]
+    assert stages == ["searching", "answering", "waiting", "answering"]
