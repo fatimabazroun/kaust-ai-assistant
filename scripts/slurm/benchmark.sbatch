@@ -126,6 +126,16 @@ elif [ "$PHASE" = "judge" ]; then
     done
     python3 -m ksl_assistant.evaluation.benchmark.report $(for item in $RUNS; do echo "results/benchmark/${item%%:*}"; done) \
         --out "results/benchmark/report-$SLURM_JOB_ID.md"
+    # MLflow: the numbers go next to the earlier experiments (folder store, no server; evaluation/mlflow_log.py)
+    if [ -z "${MLFLOW_TRACKING_URI:-}" ]; then
+        MLFLOW_TRACKING_URI=/ibex/user/$USER/ksl-ai-assistant/mlflow_tracking
+        [ -d "$MLFLOW_TRACKING_URI" ] || MLFLOW_TRACKING_URI=$PWD/mlflow_tracking
+        export MLFLOW_TRACKING_URI
+    fi
+    export MLFLOW_ALLOW_FILE_STORE=true
+    for item in $RUNS; do
+        python3 -c "from ksl_assistant.evaluation.mlflow_log import try_log; try_log('benchmark', 'results/benchmark/${item%%:*}')"
+    done
 else
     echo "ERROR: PHASE must be answers or judge"; exit 1
 fi

@@ -47,3 +47,17 @@ def test_test_files_load():
     for sc in conv + att:
         for t in sc["turns"]:
             assert set(t.get("expect") or {}) <= keys, sc["id"]
+
+
+def test_mlflow_numbers():
+    from ksl_assistant.evaluation import mlflow_log
+    assert mlflow_log._num("12 / 200") == 0.06 and mlflow_log._num("87%") == 87.0 and mlflow_log._num("–") is None
+    res = {"ready": {"starters": 3, "instant": 3}, "chats": {"pass_rate": 0.9},
+           "load": {"levels": [{"users": 4, "first_word_median": "7.7", "first_word_p95": "12.0", "total_median": "25.6",
+                                "total_p95": "40.0", "goodput_pct": "75%", "answers_per_min": "7.3", "errors": 0,
+                                "busy": 0}]}}
+    m, steps = mlflow_log.checks_metrics(res)
+    assert m == {"starters_instant": 1.0, "chats_pass_rate": 0.9}
+    assert steps[0][0] == 4 and steps[0][1]["goodput_pct"] == 75.0
+    assert mlflow_log.benchmark_metrics({"correctness": "0.748", "wrong refusals": "9 / 184", "x": "1"}) == \
+        {"correctness": 0.748, "wrong_refusal_rate": 0.0489}

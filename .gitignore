@@ -15,6 +15,7 @@ models/*
 logs/*
 !logs/.gitkeep
 mlruns/
+mlflow_tracking/
 *.safetensors
 *.gguf
 *.bin

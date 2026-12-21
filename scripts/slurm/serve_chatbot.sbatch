@@ -169,6 +169,13 @@ if [ "${SMOKE:-0}" = "1" ]; then
 fi
 [ "${LOADTEST:-0}" = "1" ] && TESTS=${TESTS:-load}
 if [ -n "${TESTS:-}" ]; then
+    # MLflow: the numbers go next to the earlier experiments (folder store, no server; evaluation/mlflow_log.py)
+    if [ -z "${MLFLOW_TRACKING_URI:-}" ]; then
+        MLFLOW_TRACKING_URI=/ibex/user/$USER/ksl-ai-assistant/mlflow_tracking
+        [ -d "$MLFLOW_TRACKING_URI" ] || MLFLOW_TRACKING_URI=$PWD/mlflow_tracking
+        export MLFLOW_TRACKING_URI
+    fi
+    export MLFLOW_ALLOW_FILE_STORE=true
     LABEL=${TESTS_LABEL:-${LOADTEST_LABEL:-$([ "$SEARCH_GPU" = "1" ] && echo 2gpu || echo 1gpu)$([ "${VLLM_EAGER:-1}" = "0" ] && echo -cudagraphs)}}
     echo "Tests '$TESTS' ($LABEL) ... | $(date)"
     python3 -u -m ksl_assistant.evaluation.checks --api "http://127.0.0.1:$PORT" --tests "$TESTS" \

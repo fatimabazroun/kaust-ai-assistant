@@ -22,7 +22,8 @@ The tests (--tests, comma-separated, or "all"):
            (first words within 10 s), answers per minute
 
 Writes results/checks_<label>_<date-time>.md (the summary), .json (every number, for the graphs) and
-_details.csv (every message and what went wrong). Answer quality (correctness, faithfulness, answer relevancy,
+_details.csv (every message and what went wrong); with MLFLOW_TRACKING_URI set, also one MLflow run
+(evaluation/mlflow_log.py). Answer quality (correctness, faithfulness, answer relevancy,
 context precision) needs the judge models: see scripts/slurm/benchmark.sbatch.
 
 Libraries: argparse, concurrent.futures, csv, json, os, statistics, time, urllib (built in), pyyaml (the test files).
@@ -361,6 +362,8 @@ def main():
                             "; ".join(row.get("problems") or []), row.get("reply", "")])
     say("\n" + md)
     say(f"\nSaved: {out}/{name}.md, .json and _details.csv")
+    from ksl_assistant.evaluation.mlflow_log import try_log     # when MLFLOW_TRACKING_URI is set (the job sets it)
+    try_log("checks", str(out / f"{name}.json"))
 
 
 if __name__ == "__main__":

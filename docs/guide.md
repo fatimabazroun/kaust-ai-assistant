@@ -85,6 +85,13 @@ needed. Test questions use the job's admin key: they skip the rate limit and are
 | `search` | the 334 real questions with their pages: Recall@5 (right page among the 5 chunks used), MRR (how high the first right chunk is), false refusal rate; the 40 off-topic questions: correct refusal rate |
 | `load` | 1, 4, 8, 16, 32 users at once: first words and full answer (median, p95), goodput (first words within 10 s), answers per minute |
 
+**MLflow.** At the end, the test job and the judge job also log their numbers to MLflow (one run per results file;
+experiments `ksl-chatbot-tests` and `ksl-chatbot-benchmark`), in the experiments' folder store
+`/ibex/user/$USER/ksl-ai-assistant/mlflow_tracking` (or `./mlflow_tracking`). The load test is logged with step =
+users at once, so MLflow draws the speed graph. No mlflow in the venv: a note, the files are still saved; log later with
+`python -m ksl_assistant.evaluation.mlflow_log checks <results .json>` or `... benchmark results/benchmark/<run>`.
+Only numbers and test files go there, never visitors' chats (tracing the live chats is a recommendation for later).
+
 `TESTS=chats,attacks` runs only those; `TESTS=load` (or the older `LOADTEST=1`) only the load test. Answer quality
 (correctness, faithfulness, answer relevancy, context precision) needs the judge models: `scripts/slurm/benchmark.sbatch`.
 
