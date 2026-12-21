@@ -7,13 +7,16 @@
 #     BACKEND=vllm   (default) answer with vLLM, 8-bit (fp8), from the vllm-cu12 venv. BACKEND=hf = 4-bit model in process
 #     SMOKE=1        run the test questions (6 + streaming + 40 out-of-scope) once it is up: logs/smoke-<job>.md
 #     CALIBRATE=1    first measure the quick-refusal level (334 real + 40 off-topic questions, search only, ~10 min)
-#     LOADTEST=1     run the load test on itself once it is up, save results/, then end (no laptop needed):
-#                    LOADTEST_USERS=1,4,8,16,32 (default), LOADTEST_LABEL=name for the results file
+#     TESTS=all      run the tests on itself once it is up, save results/checks_<label>_<time>.md/.json, then end
+#                    (no laptop needed). Or a list: TESTS=ready,chats,attacks,search,load (evaluation/checks.py).
+#                    TESTS_LABEL=name for the results file (default: 1gpu / 2gpu, -cudagraphs),
+#                    LOADTEST_USERS=1,4,8,16,32 (default). LOADTEST=1 is the same as TESTS=load
 #     SEARCH_GPU=1   two GPUs: vLLM alone on the first, the search (embedder + reranker) on the second.
 #                    Submit with --gpus=2 (and VLLM_GPU_UTIL defaults to 0.90, as vLLM has its GPU to itself)
 #     VLLM_EAGER=0   CUDA graphs instead of eager mode (faster writing); VLLM_EXTRA="..." adds vLLM flags
 #                    (default with VLLM_EAGER=0: -O0, i.e. no torch.compile, which needs nvcc that Ibex lacks)
-#   Load test, unattended:  sbatch --time=01:30:00 --export=ALL,LOADTEST=1,LOADTEST_LABEL=1gpu scripts/slurm/serve_chatbot.sbatch
+#   All tests, unattended:  sbatch --time=02:30:00 --export=ALL,TESTS=all scripts/slurm/serve_chatbot.sbatch
+#   Load test only:         sbatch --time=01:30:00 --export=ALL,TESTS=load scripts/slurm/serve_chatbot.sbatch
 #   With the test questions:  sbatch --export=ALL,SMOKE=1 --mail-type=... scripts/slurm/serve_chatbot.sbatch
 #   vLLM needs its container once (login node, ~10 GB):
 #     export SINGULARITY_TMPDIR=/ibex/user/$USER/tmp SINGULARITY_CACHEDIR=/ibex/user/$USER/singularity_cache
@@ -164,14 +167,16 @@ if [ "${SMOKE:-0}" = "1" ]; then
     python3 scripts/smoke_test.py --url "http://127.0.0.1:$PORT" --out "logs/smoke-$SLURM_JOB_ID.md" \
         --oos data/check/out_of_scope_questions.jsonl || echo "WARNING: smoke test failed"
 fi
-if [ "${LOADTEST:-0}" = "1" ]; then
-    LABEL=${LOADTEST_LABEL:-$([ "$SEARCH_GPU" = "1" ] && echo 2gpu || echo 1gpu)$([ "${VLLM_EAGER:-1}" = "0" ] && echo -cudagraphs)}
-    echo "Load test '$LABEL' (users ${LOADTEST_USERS:-1,4,8,16,32}) ... | $(date)"
-    python3 -m ksl_assistant.evaluation.load_test --api "http://127.0.0.1:$PORT" --users "${LOADTEST_USERS:-1,4,8,16,32}" \
-        --label "$LABEL" --setup "GPUs: $([ "$SEARCH_GPU" = "1" ] && echo "2 (vLLM / search)" || echo "1 (shared)"), \
+[ "${LOADTEST:-0}" = "1" ] && TESTS=${TESTS:-load}
+if [ -n "${TESTS:-}" ]; then
+    LABEL=${TESTS_LABEL:-${LOADTEST_LABEL:-$([ "$SEARCH_GPU" = "1" ] && echo 2gpu || echo 1gpu)$([ "${VLLM_EAGER:-1}" = "0" ] && echo -cudagraphs)}}
+    echo "Tests '$TESTS' ($LABEL) ... | $(date)"
+    python3 -u -m ksl_assistant.evaluation.checks --api "http://127.0.0.1:$PORT" --tests "$TESTS" \
+        --users "${LOADTEST_USERS:-1,4,8,16,32}" --label "$LABEL" \
+        --setup "GPUs: $([ "$SEARCH_GPU" = "1" ] && echo "2 (vLLM / search)" || echo "1 (shared)"), \
 eager: ${VLLM_EAGER:-1}, quantization: ${VLLM_QUANT:-bf16}, KSL_MAX_PARALLEL: ${KSL_MAX_PARALLEL:-8}, job $SLURM_JOB_ID" \
-        || echo "WARNING: the load test failed"
-    echo "Load test done: results/load_test_${LABEL}_*.md | $(date)"
+        || echo "WARNING: the tests failed"
+    echo "Tests done: results/checks_${LABEL}_*.md | $(date)"
     exit 0
 fi
 cat <<MSG

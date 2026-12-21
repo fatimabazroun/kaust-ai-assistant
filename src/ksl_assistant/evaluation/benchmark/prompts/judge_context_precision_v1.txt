@@ -1,0 +1,13 @@
+# Context precision (RAGAS-style): which of the retrieved documentation chunks are useful for answering the
+# question, given the reference answer. The score rewards useful chunks ranked near the top.
+Your task is to judge, for each retrieved documentation chunk, whether it
+is useful for answering the question.
+
+1. Read the question and the reference answer to see what information a
+   good answer needs.
+2. For each chunk, decide whether it contains any of that information
+   (a fact, command, path, limit or step the reference answer uses), even
+   if it only covers part of it.
+3. A chunk that is on a related topic but contains none of the needed
+   information is not useful.
+4. Judge each chunk on its own. Do not use your own knowledge.

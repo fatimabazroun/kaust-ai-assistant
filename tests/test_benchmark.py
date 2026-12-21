@@ -54,3 +54,15 @@ def test_report(tmp_path):
     assert s["quick refusals"] == "1" and s["median seconds per answer"] == "2.5"
     better, worse, _, _ = report.compare(a, b)
     assert better == ["Q1"] and worse == []
+
+
+def test_quality_scores(monkeypatch):
+    from ksl_assistant.evaluation.benchmark import quality
+    assert quality.context_precision([True, False, True]) == round((1 / 1 + 2 / 3) / 2, 4)
+    assert quality.context_precision([False, False]) == 0.0
+    assert quality.context_precision([True, True]) == 1.0
+    replies = iter([{"verdict": "partly", "reason": "r"}, {"useful": [False, True], "reason": "r"}])
+    monkeypatch.setattr(quality, "judge_json", lambda *a, **k: next(replies))
+    assert quality.judge_relevancy("q", "a", "rules", "sys")["answer_relevancy"] == 0.5
+    out = quality.judge_context("q", "ref", ["c1", "c2"], "rules", "sys")
+    assert out["context_precision"] == 0.5 and out["chunks_useful"] == [False, True]

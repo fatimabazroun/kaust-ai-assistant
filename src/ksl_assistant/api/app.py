@@ -147,10 +147,12 @@ class ChatResponse(BaseModel):
     system: str                # Ibex | Shaheen III | both | general
     sources: list[Source]
     email_tips: list[str]
-    followup: str = ""         # "Still stuck? Contact …": the widget shows it as its own message when topics repeat
+    followup: str = ""         # "Still not working? …": the widget shows it, with an email button, when topics repeat
     pages: list[str] = []      # the top docs pages the search found (no #anchors): how the widget spots a repeated topic
     request_id: str = ""       # the same ID as in the log line; the widget sends it back with 👍/👎 (/feedback)
     chunk_keys: list[str] = [] # only for the monthly build (admin key): which docs chunks the answer used
+    hit_urls: list[str] = []   # only for the tests (admin key): the links of the chunks found, best first (Recall@5, MRR)
+    flags: list[str] = []      # only for the tests (admin key): what the safety checks caught (prompt_leak, ...)
     ready: bool = False        # a KSL-approved ready answer (POST /ready), not written by the model now
     sig: str                   # the widget sends this back with the reply in later history
 
@@ -375,6 +377,8 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
         _remember_rateable(rid)
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
                         chunk_keys=list(out["search"].get("chunk_keys") or []) if admin else [],
+                        hit_urls=[h.get("url") or "" for h in out["search"].get("hits") or []] if admin else [],
+                        flags=flags if admin else [],
                         request_id=rid if result["kind"] in ("answer", "partial", "refusal") else "",
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
                         pages=_top_pages(out["search"].get("hits")),
@@ -486,13 +490,18 @@ def ready(req: ReadyRequest, request: Request):
     """A popular or starter question the visitor clicked: its KSL-approved ready answer at once (no search, no
     model), or 404 so the widget asks it the normal way. Logged like any question (with "ready": true), so clicks
     count as asked; rateable with thumbs like any answer."""
-    if _rate_limited(_client_id(request)):
+    admin = _is_admin(request)                 # the test job: not logged (must not count as asked), no rate limit
+    if not admin and _rate_limited(_client_id(request)):
         _security_event("rate_limited", request)
         raise HTTPException(429, "Too many questions in a minute. Please wait a moment and try again.")
     e = faq_store.ready_answer(settings.faq_file, req.question)
     if not e:
         raise HTTPException(404, "No ready answer for this question.")
     rid, q, answer = request.state.rid, faq_store.clean(e["question"]), faq_store.clean_answer(e["answer"])
+    if admin:
+        return ChatResponse(reply=answer, question=q, kind="answer", system=e.get("system") or "general",
+                            sources=[s for s in (e.get("sources") or []) if isinstance(s, dict)][:5], email_tips=[],
+                            ready=True, sig=signer.sign(answer)).model_dump()
     _write_log({"time": datetime.datetime.now().isoformat(timespec="seconds"), "request_id": rid, "question": q,
                 "search_question": q, "history_turns": 0, "model_answer": answer, "kind": "answer",
                 "system": e.get("system") or "general", "chunks": e.get("chunk_keys") or [], "flags": [],

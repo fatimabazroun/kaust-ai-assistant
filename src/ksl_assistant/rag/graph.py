@@ -96,6 +96,9 @@ class State(TypedDict, total=False):
     timing: dict
 
 
+SEARCH_GRACE_S = 1.5    # waiting longer than this for the search: the widget says "Lots of questions right now"
+
+
 def _recent(history, n_exchanges):
     turns = [{"role": t["role"],
               "content": neutralize(strip_app_parts(t["content"]) if t["role"] == "assistant" else t["content"])}
@@ -149,11 +152,14 @@ def build_graph(engine):
             q = state["message"]
         return {"question": q, "timing": timing}
 
-    def search(state: State) -> State:
+    def search_unlocked(state: State) -> State:
         q = state.get("question") or state["message"]
-        with search_lock:
-            s = engine.search(q)
+        s = engine.search(q)
         return {"question": q, "search": s, "timing": {**state.get("timing", {}), "search_ms": s["search_ms"]}}
+
+    def search(state: State) -> State:
+        with search_lock:
+            return search_unlocked(state)
 
     def messages(state: State) -> list:
         msgs = [{"role": "system", "content": engine.system_prompt}]
@@ -210,7 +216,18 @@ def build_graph(engine):
         if stopped():
             return
         yield "stage", "searching"
-        state.update(search(state))
+        # One search at a time. A normal search ahead of this one takes about a second; when the wait is longer
+        # (many questions at once), the widget says "Lots of questions right now" too. Stop works while waiting.
+        if not search_lock.acquire(timeout=SEARCH_GRACE_S):
+            yield "stage", "waiting"
+            while not search_lock.acquire(timeout=0.5):
+                if stopped():
+                    return
+            yield "stage", "searching"
+        try:
+            state.update(search_unlocked(state))
+        finally:
+            search_lock.release()
         if stopped():
             return
         yield "stage", "answering"

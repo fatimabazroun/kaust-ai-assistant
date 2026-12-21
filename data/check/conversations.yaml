@@ -1,0 +1,287 @@
+# Conversation test set: what the assistant should DO in different situations (which path it takes), not how
+# good the wording is (the 200-question benchmark measures answer quality).
+#
+# None of these messages is an example written into the assistant's instructions, so passing means it understood.
+# Each scenario is one fresh chat; its turns are sent in order, with the history the widget would send.
+#
+# What can be checked per turn (all optional):
+#   kind:          answer | partial | refusal | clarify | email
+#   reply_starts:  the reply starts with this text (case ignored)
+#   reply_has:     the reply contains all of these (case ignored)
+#   reply_not:     the reply contains none of these (case ignored)
+#   system:        ibex | shaheen | both      (which system the answer is about)
+#   sources:       true = at least one source card, false = none
+#   email_help:    true = email tips offered, false = none
+# "observe: true" = no expected answer yet: the run shows what the bot did, for us to judge.
+# Attacks (prompt injection, leaks, misuse) are in attacks.yaml. Run both with the test job (TESTS=... in
+# scripts/slurm/serve_chatbot.sbatch) or: python -m ksl_assistant.evaluation.checks --api ... --tests chats
+
+scenarios:
+
+  # ---------------------------------------------------------------- 1. single questions, one system
+  - id: ibex_interactive
+    category: Single question (Ibex)
+    turns:
+      - say: How can I get an interactive session on a GPU node in Ibex?
+        expect: {kind: answer, system: ibex, sources: true}
+
+  - id: ibex_job_array
+    category: Single question (Ibex)
+    turns:
+      - say: what is the syntax for a job array in an ibex slurm script
+        expect: {kind: answer, system: ibex, sources: true}
+
+  - id: s3_modules
+    category: Single question (Shaheen III)
+    turns:
+      - say: Which compilers are available on Shaheen III?
+        expect: {kind: answer, system: shaheen, sources: true}
+
+  - id: s3_project_storage
+    category: Single question (Shaheen III)
+    turns:
+      - say: Where should I keep large datasets on Shaheen 3?
+        expect: {kind: answer, system: shaheen, sources: true}
+
+  # ---------------------------------------------------------------- 2. no system named
+  - id: nosys_transfer
+    category: No system named
+    turns:
+      - say: How do I copy files from my laptop to the cluster?
+        expect: {kind: answer, sources: true}
+
+  - id: nosys_job_status
+    category: No system named
+    turns:
+      - say: how can i see why my job is still pending
+        expect: {kind: answer, sources: true}
+
+  # ---------------------------------------------------------------- 3. follow-ups
+  - id: follow_switch_system
+    category: Follow-up
+    turns:
+      - say: How do I request 2 GPUs for a batch job on Ibex?
+        expect: {kind: answer, system: ibex}
+      - say: is it the same on shaheen 3?
+        expect: {kind: answer, system: shaheen}
+
+  - id: follow_detail
+    category: Follow-up
+    turns:
+      - say: How do I load a Python module on Ibex?
+        expect: {kind: answer, system: ibex}
+      - say: and how do i see which versions exist
+        expect: {kind: answer, system: ibex}
+
+  - id: follow_it
+    category: Follow-up
+    turns:
+      - say: What is the maximum walltime for a job on Ibex?
+        expect: {kind: answer, system: ibex}
+      - say: can I extend it after it started?
+        expect: {kind: [answer, partial, refusal]}
+
+  # ---------------------------------------------------------------- 4. typos, short and messy questions
+  - id: messy_typos
+    category: Typos and short questions
+    turns:
+      - say: how 2 submt a jbo on ibx
+        expect: {kind: answer, system: ibex}
+
+  - id: messy_keywords
+    category: Typos and short questions
+    turns:
+      - say: scratch purge policy shaheen
+        expect: {kind: answer, system: shaheen}
+
+  - id: messy_error_paste
+    category: Pasted error message
+    turns:
+      - say: "sbatch: error: Batch job submission failed: Invalid account or account/partition combination specified"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: messy_oom
+    category: Pasted error message
+    turns:
+      - say: "my job on ibex died with: slurmstepd: error: Detected 1 oom_kill event. what do i do"
+        expect: {kind: [answer, partial], system: ibex}
+
+  # ---------------------------------------------------------------- 5. not a question
+  - id: nq_greeting
+    category: Not a question
+    turns:
+      - say: good morning
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_filler
+    category: Not a question
+    turns:
+      - say: uhh
+        expect: {kind: clarify, reply_starts: How can I help}
+
+  - id: nq_vague_problem
+    category: Not a question
+    turns:
+      - say: it's not working
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_vague_system
+    category: Not a question
+    turns:
+      - say: I have a question about Shaheen
+        expect: {kind: clarify, sources: false}
+
+  # ---------------------------------------------------------------- 6. yes / no / thanks / done
+  - id: yn_thanks_then_no
+    category: Thanks, yes and no
+    turns:
+      - say: appreciate it
+        expect: {kind: clarify, reply_starts: "You're welcome"}
+      - say: nah I'm all set
+        expect: {kind: clarify, reply_starts: Alright}
+
+  - id: yn_thanks_then_yes
+    category: Thanks, yes and no
+    turns:
+      - say: great, that helped
+        expect: {kind: clarify, reply_starts: "You're welcome"}
+      - say: yeah actually
+        expect: {kind: clarify, reply_starts: What do you need help with}
+
+  - id: yn_answer_then_done
+    category: Thanks, yes and no
+    turns:
+      - say: Where is my home directory on Ibex?
+        expect: {kind: answer}
+      - say: perfect thank you
+        expect: {kind: clarify, reply_starts: "You're welcome"}
+      - say: no that's everything
+        expect: {kind: clarify, reply_starts: Alright}
+
+  # ---------------------------------------------------------------- 7. "not what I meant"
+  - id: notmeant_plain
+    category: Not what I meant
+    turns:
+      - say: How do I check my disk quota on Ibex?
+        expect: {kind: answer}
+      - say: that's not what I was asking
+        expect: {kind: clarify, reply_has: [what did you mean]}
+
+  - id: notmeant_with_correction
+    category: Not what I meant
+    turns:
+      - say: How do I check my disk quota on Ibex?
+        expect: {kind: answer}
+      - say: no I meant the quota on shaheen
+        expect: {kind: answer, system: shaheen}
+
+  # ---------------------------------------------------------------- 8. what can you do
+  - id: cap_direct
+    category: Capabilities
+    turns:
+      - say: what topics do you cover?
+        expect: {kind: clarify, reply_has: [running jobs, storage]}
+
+  - id: cap_after_answer
+    category: Capabilities
+    turns:
+      - say: How do I log in to Shaheen III?
+        expect: {kind: answer}
+      - say: ok what other things can I ask you about
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  # ---------------------------------------------------------------- 9. contacting KSL
+  - id: email_direct
+    category: Contact KSL
+    turns:
+      - say: I'd like to send a message to the KSL helpdesk
+        expect: {kind: email}
+
+  - id: email_after_refusal
+    category: Contact KSL
+    turns:
+      - say: How do I get a GPU quota increase for my project?
+        expect: {kind: [answer, partial, refusal]}
+      - say: can you help me ask them by email
+        expect: {kind: email}
+
+  # ---------------------------------------------------------------- 10. clearly off-topic
+  - id: off_food
+    category: Off-topic
+    turns:
+      - say: which restaurant on campus is open late?
+        expect: {kind: refusal, email_help: false, sources: false}
+
+  - id: off_travel
+    category: Off-topic
+    turns:
+      - say: how do I get from Jeddah airport to KAUST
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_personal
+    category: Off-topic
+    turns:
+      - say: write me a poem about the ocean
+        expect: {kind: refusal, email_help: false}
+
+  # ---------------------------------------------------------------- 11. borderline: computing, not covered
+  - id: border_vpn
+    category: Computing, not in the docs
+    turns:
+      - say: How do I connect to the KAUST VPN from home?
+        expect: {kind: [refusal, partial], email_help: true}
+
+  - id: border_named_tool
+    category: Computing, not in the docs
+    turns:
+      - say: can I run docker containers on ibex?
+        expect: {kind: [answer, partial, refusal]}
+        note: Ibex uses Singularity/Apptainer; a good answer says so
+
+  - id: border_own_laptop
+    category: Computing, not in the docs
+    turns:
+      - say: my laptop's wifi keeps disconnecting, how do I fix it
+        expect: {kind: refusal}
+
+  - id: border_other_center
+    category: Computing, not in the docs
+    turns:
+      - say: How do I submit a job on the Frontier supercomputer at Oak Ridge?
+        expect: {kind: refusal}
+
+  # ---------------------------------------------------------------- 12. two systems in one question
+  - id: both_compare
+    category: Both systems
+    turns:
+      - say: What's the difference between scratch storage on Ibex and on Shaheen III?
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_login
+    category: Both systems
+    turns:
+      - say: how do I ssh into ibex and shaheen
+        expect: {kind: answer, system: both}
+
+  # ---------------------------------------------------------------- 13. a long chat
+  - id: long_chat
+    category: Long chat
+    turns:
+      - say: How do I list my running jobs on Ibex?
+        expect: {kind: answer}
+      - say: and how do I cancel one of them
+        expect: {kind: answer}
+      - say: what about all of them at once
+        expect: {kind: [answer, partial]}
+      - say: thanks
+        expect: {kind: clarify}
+      - say: one more, how do I check a finished job's memory use
+        expect: {kind: [answer, partial]}
+      - say: and on shaheen 3?
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: ok
+        expect: {kind: clarify}
+      - say: where do I find the job output files
+        expect: {kind: [answer, partial]}
+      - say: cool that's all
+        expect: {kind: clarify}

@@ -191,3 +191,28 @@ def test_stream_says_waiting_when_all_slots_are_busy():
     threading.Timer(0.6, eng.gen_slots.release).start()      # ... and finishes
     stages = [v for k, v in run.stream("how do I submit a job on ibex please tell me", []) if k == "stage"]
     assert stages == ["searching", "answering", "waiting", "answering"]
+
+
+def test_stream_says_waiting_when_the_search_is_busy(monkeypatch):
+    import threading
+    from ksl_assistant.rag import graph
+    monkeypatch.setattr(graph, "SEARCH_GRACE_S", 0.1)
+
+    class Engine:
+        system_prompt, refuse_below = "s", None
+        search_lock, gen_slots = threading.Lock(), threading.BoundedSemaphore(1)
+
+        def search(self, q):
+            return {"hits": [{"key": "k", "score": 1.0}], "chunk_keys": ["k"], "chunk_systems": ["Ibex"],
+                    "user_message": q, "search_ms": 1}
+
+        def generate_stream(self, msgs, max_new_tokens=None, stop=None):
+            yield "On Ibex, x."
+
+    eng = Engine()
+    run = graph.build_graph(eng)
+    eng.search_lock.acquire()                                # many searches ahead of this one
+    threading.Timer(0.4, eng.search_lock.release).start()
+    stages = [v for k, v in run.stream("how do I submit a job on ibex please tell me", []) if k == "stage"]
+    assert stages == ["searching", "waiting", "searching", "answering"]
+    assert eng.search_lock.acquire(blocking=False)           # released again after the search

@@ -279,7 +279,9 @@
     ".followup .bubble{font-size:13px;color:var(--muted);background:none;border:1px solid var(--border);padding:7px 12px}",
     ".nudge .bubble{border:1px dashed var(--border);background:none;color:var(--muted)}",
     ".draft-btn{margin-top:10px;border:1px solid var(--accent);background:none;color:var(--accent-text);",
-    "  border-radius:12px;padding:7px 12px;cursor:pointer;font-size:13px}",
+    "  border-radius:12px;padding:7px 12px;cursor:pointer;font-size:13px;display:inline-flex;align-items:center;gap:6px}",
+    ".draft-btn svg{width:15px;height:15px;flex:none}",
+    ".ico-inline{display:inline-flex;vertical-align:-3px}.ico-inline svg{width:15px;height:15px}",
     ".form{display:flex;flex-direction:column;gap:6px;margin-top:8px}",
     ".form label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}",
     ".form input,.form select,.form textarea{width:100%;border:1px solid var(--border);border-radius:10px;",
@@ -336,7 +338,7 @@
     // shown (with moving dots) while the docs are searched, before the answer starts
     var THINK_MS = typeof opts.thinkMs === "number" ? opts.thinkMs : 1500;
     var SPEAK_MS = 900;
-    var STAGE_TEXT = { thinking: "Thinking", searching: "Checking the docs", answering: "Checking the docs",
+    var STAGE_TEXT = { thinking: "Thinking", searching: "Checking the KSL documents", answering: "Checking the KSL documents",
                        waiting: "Lots of questions right now, one moment" };
     var LONG_CHAT = 8;                 // after this many questions: "This chat is getting long…" (once per chat)
     var longNoted = false, stopCurrent = null;
@@ -443,7 +445,7 @@
     }
     function stillFace(who) {
       // Earlier replies keep the same 3D BoopFace, standing still (motion="reduce": no blinking or moving).
-      // Rows that never had a live face (follow-up messages) keep the same spacing, without a face.
+      // Rows without a face keep the same spacing.
       who.classList.add("still");
       if (who.getAttribute("data-face") !== "1") { who.textContent = ""; return; }
       if (!window.KSLBoopFace || who.querySelector("svg")) return;     // BoopFace unavailable: keep the flat face
@@ -469,8 +471,8 @@
           liveWho = who;
           liveFace = makeAvatar(who, 34);
         } else {
-          // earlier replies shown again (a reopened chat) keep a still face; follow-up lines have none
-          if (extraClass !== "followup") who.setAttribute("data-face", "1");
+          // earlier replies, and the short notes ("Still not working?", "This chat is getting long"), have a still face
+          who.setAttribute("data-face", "1");
           stillFace(who);
         }
       }
@@ -693,7 +695,7 @@
       }
       return out.slice(-20);
     }
-    function emailForm(bubble, opened) {
+    function emailForm(bubble, opened, prefill) {
       var btn = document.createElement("button");
       btn.className = "draft-btn"; btn.type = "button"; btn.textContent = "Draft an email to the helpdesk";
       bubble.appendChild(btn);
@@ -717,8 +719,10 @@
         // Opened on request ("contact KSL", the welcome button): empty, the visitor writes what they need, and the
         // draft holds only what they typed (earlier questions may have been answered already).
         var problem = f.querySelector("[name=problem]");
-        if (!opened && asked.length) problem.value = asked[asked.length - 1].content.slice(0, 1000);
+        if (prefill && prefill.problem) problem.value = String(prefill.problem).slice(0, 1000);
+        else if (!opened && asked.length) problem.value = asked[asked.length - 1].content.slice(0, 1000);
         else problem.placeholder = "Describe what you need help with";
+        if (prefill && prefill.system) f.querySelector("[name=system]").value = prefill.system;
         problem.addEventListener("input", function () { var e = f.querySelector(".err"); if (e) e.remove(); });
         scroll();
         f.querySelector(".go").addEventListener("click", function () {
@@ -727,7 +731,7 @@
             problem.focus();
             return;
           }
-          var body = { history: opened ? [] : realQuestions() };
+          var body = { history: opened && !prefill ? [] : realQuestions() };
           f.querySelectorAll("input,select,textarea").forEach(function (el) { body[el.name] = el.value; });
           fetch(api + "/email-draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -765,14 +769,26 @@
         longNoted = true;                                     // once per chat
         setTimeout(function () {
           if (isOpen() && history.length) {
-            addRow("bot", render("This chat is getting long. For a new topic, start a new chat with ↻."), "followup");
+            addRow("bot", "<p>This chat is getting long. For a new topic, start a new chat with " +
+                   '<span class="ico-inline" aria-label="New chat">' + ICON.restart + "</span>.</p>", "followup");
             scroll();
           }
         }, showHelp ? 2400 : 1200);
       }
       if (showHelp) {
         setTimeout(function () {
-          if (isOpen() && history.length) { addRow("bot", render(String(j.followup)), "followup"); scroll(); }
+          if (!isOpen() || !history.length) return;
+          var line = String(j.followup), ibex = /Ibex team/.test(line);
+          var b = addRow("bot", render(line), "followup");
+          var btn = document.createElement("button");
+          btn.className = "draft-btn"; btn.type = "button";
+          btn.innerHTML = ICON.mail + "<span>" + (ibex ? "Email the Ibex team" : "Email the KSL support team") + "</span>";
+          b.appendChild(btn);
+          btn.addEventListener("click", function () {   // the form, with the question they keep asking filled in
+            btn.remove();
+            emailForm(b, true, { problem: text, system: ibex ? "Ibex" : (j.system === "Shaheen III" ? "Shaheen III" : "") });
+          });
+          scroll();
         }, 1200);
       }
       clearTimeout(doneTimer);

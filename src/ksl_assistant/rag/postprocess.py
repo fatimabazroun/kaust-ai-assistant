@@ -1,5 +1,5 @@
 """The parts of a reply that the app adds around the model's answer (KSL Assistant Style Guide), so they are always
-exact: the "Hi!" on the first reply, the "Still stuck?" helpdesk line chosen by system, and the tips for writing a
+exact: the "Hi!" on the first reply, the "Still not working?" helpdesk line chosen by system, and the tips for writing a
 good helpdesk email. Also reads what the answer is (normal, partial, refusal), which system it is about, and its
 source links. No models here: plain text rules, so this file is fully tested without a GPU (tests/test_postprocess.py).
 
@@ -9,7 +9,7 @@ import re
 
 REFUSAL = "This isn't covered in the KSL documentation. Please contact help@hpc.kaust.edu.sa and the team can help."
 MORE_HELP = "Anything else you need help with?"      # after a refusal (neutral voice, no system names)
-# "Still stuck? Contact …" is returned with every answer; the widget shows it only when the visitor keeps asking
+# "Still not working? …" is returned with every answer; the widget shows it only when the visitor keeps asking
 # about the same topic (the answer's top docs pages repeat those of a recent answer): a sign they are stuck.
 IBEX_HELP = "ibex@hpc.kaust.edu.sa"
 GENERAL_HELP = "help@hpc.kaust.edu.sa"
@@ -75,11 +75,11 @@ def sources(answer: str) -> list:
 
 
 def helpdesk_line(system: str) -> str:
+    """Shown by the widget when the visitor keeps asking about the same topic, with a button that opens the
+    email form (Ibex questions go to the Ibex team, everything else to the KSL support team)."""
     if system == "Ibex":
-        return f"Still stuck? Contact {IBEX_HELP}"
-    if system == "both":
-        return f"Still stuck? Contact {IBEX_HELP} (Ibex) or {GENERAL_HELP} (Shaheen III)"
-    return f"Still stuck? Contact {GENERAL_HELP}"
+        return "Still not working? The Ibex team can look at your case."
+    return "Still not working? The KSL support team can look at your case."
 
 
 def strip_app_parts(reply: str) -> str:
@@ -91,7 +91,7 @@ def strip_app_parts(reply: str) -> str:
     text = text.split("\n\n" + MORE_HELP)[0]
     if text.startswith(FAR_OFF_REPLY) and len(text) <= len(FAR_OFF_REPLY) + 2:
         text = REFUSAL
-    text = re.sub(r"\n*Still stuck\? Contact [^\n]*$", "", text.strip())
+    text = re.sub(r"\n*(Still stuck\? Contact|Still not working\? The) [^\n]*$", "", text.strip())
     return text.strip()
 
 
@@ -107,7 +107,7 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
       email tips               on partial answers and on refusals of KSL-related questions (what to put in a
                                helpdesk email); the widget offers to draft that email
       "Anything else …?"       after a refusal, to keep the conversation going
-      followup                 "Still stuck? Contact …", sent by the widget as its own short message after the
+      followup                 "Still not working? …", sent by the widget as its own short message after the
                                answer (the widget shows it when the visitor keeps asking about the same topic)
     far_off: nothing in the docs is even close (the search found nothing related): the reply is only "This isn't
     covered in the KSL documentation." + "Anything else …?", with no email help, since the helpdesk can't help with

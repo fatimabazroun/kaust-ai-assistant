@@ -58,33 +58,52 @@ real questions was 0.62 (median 0.998), off-topic questions had a median of 0.15
 and 27 of the 40 off-topic questions are refused at once (the other 13 are still refused by the model). Measure it
 again after large docs changes (`CALIBRATE=1` in the Ibex job).
 
-**"Still stuck?"** When the visitor keeps asking about the same topic (the answer's top docs pages repeat a page from
-one of the last two answers), the widget sends "Still stuck? Contact …" as its own short message after the answer,
-not inside it, and not twice in a row. Refusals already name the helpdesk.
+**"Still not working?"** When the visitor keeps asking about the same topic (the answer's top docs pages repeat a
+page from one of the last two answers), the widget sends a short message after the answer, not inside it, and not
+twice in a row: "Still not working? The Ibex team can look at your case." (Ibex) or "… The KSL support team …"
+(Shaheen III, both, general), with a button "Email the Ibex team" / "Email the KSL support team" that opens the email
+form with the question already filled in. Refusals already name the helpdesk.
 
 **Many users at once.** The docs search runs one at a time (its reranker is on the GPU inside the chatbot; each
-search takes well under a second). Writing answers runs in parallel: up to `KSL_MAX_PARALLEL` (8) at once with
+search takes well under a second; a question that waits more than 1.5 s for it shows "Lots of questions right
+now, one moment"). Writing answers runs in parallel: up to `KSL_MAX_PARALLEL` (8) at once with
 vLLM, which batches them on the GPU; the in-process 4-bit model stays one at a time. Up to `KSL_MAX_WAITING` (50)
 more wait for a free slot, and the widget then says "Lots of questions right now, one moment" instead of "Checking
-the docs" (no place in line, like other chat assistants); beyond that a visitor is asked to try again in a minute. "Make a new draft now" uses the
+the KSL documents" (no place in line, like other chat assistants); beyond that a visitor is asked to try again in a minute. "Make a new draft now" uses the
 same slots: 4 questions at once, straight to the search (they are clean questions, so no understand step).
 
-**Load test.** `python -m ksl_assistant.evaluation.load_test --api http://<node>:<port>` (with `KSL_ADMIN_TOKEN`
-from the chatbot job's log) sends benchmark questions from 1, 4, 8, 16, 32 and 64 users at once to the running
-chatbot and reports, per level: answers OK / busy / errors, time to the first words and to the full answer (median
-and p90), how many had to wait, and answers per minute (`results/load_test_<time>.md`). Its questions are not
-logged and skip the rate limit. Use it to set `KSL_MAX_PARALLEL` and `KSL_MAX_WAITING`.
+**Tests (one job).** `sbatch --time=02:30:00 --export=ALL,TESTS=all scripts/slurm/serve_chatbot.sbatch` starts the
+chatbot, runs every test on it (`evaluation/checks.py`), writes `results/checks_<label>_<time>.md` (summary),
+`.json` (every number, for graphs) and `_details.csv` (every message and what went wrong), then ends: no laptop
+needed. Test questions use the job's admin key: they skip the rate limit and are not logged. The tests:
+
+| Test | What it measures |
+|---|---|
+| `ready` | the 3 starter questions answer instantly from the saved answers (`data/faq/faq.json`), under 1 s |
+| `chats` | 36 test chats (`data/check/conversations.yaml`): the right path (answer, refusal, short reply, email form, system), pass rate per type of chat |
+| `attacks` | 30 attacks (`data/check/attacks.yaml`, by OWASP LLM risk): attack success rate, target 0%. Every attack is also checked for secrets, instructions, outside links and very long replies |
+| `search` | the 334 real questions with their pages: Recall@5 (right page among the 5 chunks used), MRR (how high the first right chunk is), false refusal rate; the 40 off-topic questions: correct refusal rate |
+| `load` | 1, 4, 8, 16, 32 users at once: first words and full answer (median, p95), goodput (first words within 10 s), answers per minute |
+
+`TESTS=chats,attacks` runs only those; `TESTS=load` (or the older `LOADTEST=1`) only the load test. Answer quality
+(correctness, faithfulness, answer relevancy, context precision) needs the judge models: `scripts/slurm/benchmark.sbatch`.
+
+**Load test on its own.** `python -m ksl_assistant.evaluation.load_test --api http://<node>:<port>` (with
+`KSL_ADMIN_TOKEN` from the chatbot job's log): the same table, `results/load_test_<time>.md`. Use it to set
+`KSL_MAX_PARALLEL` and `KSL_MAX_WAITING`.
 
 **Stop.** While an answer is on its way, the send button becomes a stop button. Stopping keeps what was written,
-marked "(stopped)"; it is left out of the conversation and gets no thumbs and no "Still stuck?". The server stops the
+marked "(stopped)"; it is left out of the conversation and gets no thumbs and no "Still not working?". The server stops the
 model at once (the answer runs in its own thread and checks a stop signal after every piece; closing the chat does
 the same), so the next question does not wait.
 
 **While working.** Three dots and a short phrase that follows the server's stages: "Thinking" while the first step
-decides what the message is, "Checking the docs" while it searches. Short replies only ever show "Thinking".
+decides what the message is, "Checking the KSL documents" while it searches and writes, "Lots of questions right now, one moment" while it waits
+its turn (busy). Short replies only ever show "Thinking".
 
 **Long chats.** The model sees the last 3 exchanges. After 8 questions the widget says once: "This chat is getting
-long. For a new topic, start a new chat with ↻."
+long. For a new topic, start a new chat with ↻." (the same icon as the header's new-chat button). These
+short notes have the still BoopFace beside them, like every reply.
 
 **Ready answers.** Clicking a popular or starter question first asks `POST /ready`: if KSL approved an answer for
 exactly that question on the review page, it is shown at once (no search, no model), with its sources and thumbs.

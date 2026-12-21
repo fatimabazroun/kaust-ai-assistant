@@ -4,10 +4,12 @@ data/*
 !data/check/
 data/check/*
 !data/check/*.jsonl
+!data/check/*.yaml
 !data/benchmark/
 !data/faq/
 data/faq/*
 !data/faq/.gitkeep
+!data/faq/faq.json
 models/*
 !models/.gitkeep
 logs/*

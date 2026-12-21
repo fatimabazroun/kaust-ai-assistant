@@ -7,7 +7,9 @@
 #      RUNS = run names, each with the instructions file it uses (run:instructions); all share one model server.
 #      BACKEND=hf for the 4-bit model inside the process (no vLLM); VLLM_QUANT=bitsandbytes for vLLM in 4 bits.
 #
-#   2. judge: refusals, faithfulness (llama3.1:70b) and correctness (llama3.3:70b), as in the experiments
+#   2. judge: refusals, faithfulness (llama3.1:70b) and correctness (llama3.3:70b), as in the experiments, then
+#      answer relevancy + context precision (llama3.1:70b, quality.py). Every step skips answers already scored,
+#      so on a run that was judged before only the new scores are added.
 #      sbatch --time=24:00:00 --export=ALL,PHASE=judge,RUNS="vllm_current vllm_scope" scripts/slurm/benchmark.sbatch
 #      (resumable: if it hits the time limit, submit the same command again)
 #
@@ -119,6 +121,8 @@ elif [ "$PHASE" = "judge" ]; then
         JUDGE_MODEL=llama3.1:70b python3 -u -m ksl_assistant.evaluation.benchmark.faithfulness --results-dir "$dir" --model-file "$run"
         echo "=== $run: correctness | $(date)"
         JUDGE_MODEL=llama3.3:70b python3 -u -m ksl_assistant.evaluation.benchmark.correctness --results-dir "$dir" --model-file "$run"
+        echo "=== $run: answer relevancy + context precision | $(date)"
+        JUDGE_MODEL=llama3.1:70b python3 -u -m ksl_assistant.evaluation.benchmark.quality --results-dir "$dir" --model-file "$run"
     done
     python3 -m ksl_assistant.evaluation.benchmark.report $(for item in $RUNS; do echo "results/benchmark/${item%%:*}"; done) \
         --out "results/benchmark/report-$SLURM_JOB_ID.md"

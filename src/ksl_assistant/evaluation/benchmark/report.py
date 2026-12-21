@@ -3,8 +3,8 @@
     python -m ksl_assistant.evaluation.benchmark.report results/benchmark/hf_current results/benchmark/vllm_current \
         results/benchmark/vllm_scope [--out results/benchmark/report.md]
 
-A run is a folder with <name>.jsonl (answers), .scores.jsonl (refusals), .faithfulness_v2.jsonl and
-.correctness_v2.jsonl. The first run is the reference for the better/worse lists. An older run from the experiments
+A run is a folder with <name>.jsonl (answers), .scores.jsonl (refusals), .faithfulness_v2.jsonl,
+.correctness_v2.jsonl and .quality.jsonl (answer relevancy, context precision; optional). The first run is the reference for the better/worse lists. An older run from the experiments
 repository can be compared too: give its folder and --model-file names with --name folder=file.
 
 Numbers (computed the same way for every run given, so add the earlier baseline run to compare like with like):
@@ -12,6 +12,8 @@ Numbers (computed the same way for every run given, so add the earlier baseline 
   correctness      mean fact-based correctness over the answerable questions, refusals counted as 0
   answered only    the same mean over the answered (not refused) questions
   faithfulness     mean claim-based faithfulness over the answered questions
+  answer relevancy mean over the answered questions: does it address what was asked (1 / 0.5 / 0; quality.py)
+  context precision mean over the answered questions: useful chunks ranked first (RAGAS; quality.py)
   out-of-scope     out-of-scope questions refused / out-of-scope questions
   time             median seconds per answer (search + answer), and how many were quick-refused
 
@@ -35,7 +37,8 @@ def load_run(folder: str, name: str = "") -> dict:
     base = folder / name
     return {"name": name, "answers": jl(Path(str(base) + ".jsonl")), "scores": jl(Path(str(base) + ".scores.jsonl")),
             "faith": jl(Path(str(base) + ".faithfulness_v2.jsonl")),
-            "corr": jl(Path(str(base) + ".correctness_v2.jsonl"))}
+            "corr": jl(Path(str(base) + ".correctness_v2.jsonl")),
+            "quality": jl(Path(str(base) + ".quality.jsonl"))}
 
 
 def per_question(run: dict) -> dict:
@@ -58,12 +61,18 @@ def summary(run: dict) -> dict:
     corr_all = [v for v in pq.values() if v is not None]
     corr_answered = [run["corr"][q]["correctness_v2"] for q in answered_ids if q in run["corr"]]
     faith = [run["faith"][q]["faithfulness_v2"] for q in answered_ids if q in run["faith"]]
+    rel = [run["quality"][q]["answer_relevancy"] for q in answered_ids
+           if run["quality"].get(q, {}).get("answer_relevancy") is not None]
+    ctx = [run["quality"][q]["context_precision"] for q in answered_ids
+           if run["quality"].get(q, {}).get("context_precision") is not None]
     secs = [a["end_to_end_ms"] / 1000 for a in run["answers"].values() if a.get("end_to_end_ms") is not None]
     return {
         "wrong refusals": f"{len(refused)} / {len(ans)}",
         "correctness": f"{statistics.mean(corr_all):.3f}" if corr_all else "-",
         "correctness, answered only": f"{statistics.mean(corr_answered):.3f}" if corr_answered else "-",
         "faithfulness": f"{statistics.mean(faith):.3f}" if faith else "-",
+        "answer relevancy": f"{statistics.mean(rel):.3f}" if rel else "-",
+        "context precision": f"{statistics.mean(ctx):.3f}" if ctx else "-",
         "out-of-scope refused": f"{sum(s['refused'] for s in oos)} / {len(oos)}",
         "correct enough (all essential facts)": str(sum(1 for q in answered_ids if run["corr"].get(q, {}).get("correct_enough"))),
         "median seconds per answer": f"{statistics.median(secs):.1f}" if secs else "-",

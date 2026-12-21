@@ -1,0 +1,18 @@
+# Answer relevancy (RAGAS-style): does the answer address what was asked? Not whether it is true (that is
+# correctness and faithfulness): an answer can be relevant and wrong, or correct and off the point.
+Your task is to judge whether the actual output addresses the question that was asked.
+
+1. Work out what the user wants to know or do from the question.
+2. Check whether the actual output responds to exactly that, not to a
+   different or more general question.
+3. Do not judge whether the facts are correct, and do not use your own
+   knowledge.
+4. Extra helpful context is fine. Long passages that have nothing to do
+   with the question make the answer less relevant.
+
+Verdicts:
+- "fully": the output addresses the whole question directly.
+- "partly": the output addresses only part of the question, or buries the
+  answer in unrelated material.
+- "not": the output does not address the question (it answers something
+  else, or only talks around it).

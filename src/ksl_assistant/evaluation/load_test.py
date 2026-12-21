@@ -12,7 +12,9 @@ one after another (no pause: the worst case, real people read and type in betwee
   - first_word_s    seconds until the first words of the answer appear (what a visitor feels)
   - total_s         seconds until the answer is complete
   - waited          whether the widget would have shown "Lots of questions right now" (no free slot)
-Then one line per level: median and slowest (p90) times, % that waited, answers per minute.
+Then one line per level: median and slow-case (p95: 95% of visitors waited less) times, % that waited, answers per
+minute, and goodput: the share of questions whose first words appeared within GOODPUT_S seconds (10), out of all
+questions asked (busy and errors count as missed).
 
 Writes results/load_test_<date-time>.md (the table) and .csv (every question). Questions: the 200 benchmark
 questions (data/benchmark/benchmark_questions.csv), shuffled with a fixed seed so runs are comparable.
@@ -72,9 +74,13 @@ def ask_stream(api: str, token: str, question: str, timeout: int = 600) -> dict:
     return out
 
 
-def p90(xs):
+GOODPUT_S = 10.0     # first words within this many seconds: a good experience (goodput)
+
+
+def pct(xs, q):
+    """The q-th percentile (nearest rank): pct(xs, 95) = the time 95% of the questions stayed under."""
     xs = sorted(xs)
-    return xs[min(len(xs) - 1, int(round(0.9 * (len(xs) - 1))))] if xs else None
+    return xs[min(len(xs) - 1, int(round(q / 100 * (len(xs) - 1))))] if xs else None
 
 
 def run_level(api, token, questions, users, per_user, start):
@@ -103,10 +109,47 @@ def summary(users, results, wall):
     return {"users": users, "questions": len(results), "ok": len(ok),
             "busy": sum(r["status"] == "busy" for r in results),
             "errors": sum(r["status"] not in ("ok", "busy") for r in results),
-            "first_word_median": f(statistics.median(fw) if fw else None), "first_word_p90": f(p90(fw)),
-            "total_median": f(statistics.median(tot) if tot else None), "total_p90": f(p90(tot)),
+            "first_word_median": f(statistics.median(fw) if fw else None), "first_word_p95": f(pct(fw, 95)),
+            "total_median": f(statistics.median(tot) if tot else None), "total_p95": f(pct(tot, 95)),
             "waited_pct": f"{100 * sum(r['waited'] for r in ok) / max(1, len(ok)):.0f}%",
+            "goodput_pct": f"{100 * sum(x <= GOODPUT_S for x in fw) / max(1, len(results)):.0f}%",
             "answers_per_min": f"{60 * len(ok) / wall:.1f}" if wall else "–"}
+
+
+COLS = ["users", "questions", "ok", "busy", "errors", "first_word_median", "first_word_p95", "total_median",
+        "total_p95", "waited_pct", "goodput_pct", "answers_per_min"]
+HEAD = ["Users at once", "Questions", "OK", "Busy", "Errors", "First words (median s)", "First words (p95 s)",
+        "Full answer (median s)", "Full answer (p95 s)", "Had to wait", f"First words within {GOODPUT_S:.0f} s",
+        "Answers per minute"]
+
+
+def load_questions(path: str) -> list:
+    with open(path, newline="", encoding="utf-8") as f:
+        questions = [row["question"] for row in csv.DictReader(f) if row.get("question")]
+    random.Random(7).shuffle(questions)
+    return questions
+
+
+def run_levels(api, token, questions, levels, per_user, say=print):
+    """Every level in turn. Returns (one summary per level, every question's result)."""
+    rows, table, start = [], [], 0
+    for users in levels:
+        say(f"  {users} users at once ...")
+        results, wall = run_level(api, token, questions, users, per_user, start)
+        start += users * per_user
+        rows += results
+        s = summary(users, results, wall)
+        table.append(s)
+        say(f"    ok {s['ok']}/{s['questions']}, busy {s['busy']}, errors {s['errors']}; first words "
+            f"{s['first_word_median']} s (p95 {s['first_word_p95']}), full answer {s['total_median']} s "
+            f"(p95 {s['total_p95']}); waited {s['waited_pct']}; within {GOODPUT_S:.0f} s {s['goodput_pct']}; "
+            f"{s['answers_per_min']} answers/min")
+    return table, rows
+
+
+def table_md(table) -> list:
+    return (["| " + " | ".join(HEAD) + " |", "|" + "---|" * len(HEAD)] +
+            ["| " + " | ".join(str(s[c]) for c in COLS) + " |" for s in table])
 
 
 def main():
@@ -122,37 +165,18 @@ def main():
     token = os.environ.get("KSL_ADMIN_TOKEN", "")
     if not token:
         raise SystemExit("Set KSL_ADMIN_TOKEN to the admin key from the chatbot job's log.")
-    with open(args.questions, newline="", encoding="utf-8") as f:
-        questions = [row["question"] for row in csv.DictReader(f) if row.get("question")]
-    random.Random(7).shuffle(questions)
+    questions = load_questions(args.questions)
 
     levels = [int(x) for x in args.users.split(",") if x.strip()]
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
     name = f"load_test_{args.label}_{stamp}" if args.label else f"load_test_{stamp}"
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    rows, table, start = [], [], 0
     print(f"Load test of {args.api}: {args.per_user} questions per user, levels {levels}")
-    for users in levels:
-        print(f"  {users} users at once ...", flush=True)
-        results, wall = run_level(args.api, token, questions, users, args.per_user, start)
-        start += users * args.per_user
-        rows += results
-        s = summary(users, results, wall)
-        table.append(s)
-        print(f"    ok {s['ok']}/{s['questions']}, busy {s['busy']}, errors {s['errors']}; first words "
-              f"{s['first_word_median']} s (p90 {s['first_word_p90']}), full answer {s['total_median']} s "
-              f"(p90 {s['total_p90']}); waited {s['waited_pct']}; {s['answers_per_min']} answers/min", flush=True)
-
-    cols = ["users", "questions", "ok", "busy", "errors", "first_word_median", "first_word_p90", "total_median",
-            "total_p90", "waited_pct", "answers_per_min"]
-    head = ["Users at once", "Questions", "OK", "Busy", "Errors", "First words (median s)", "First words (p90 s)",
-            "Full answer (median s)", "Full answer (p90 s)", "Had to wait", "Answers per minute"]
+    table, rows = run_levels(args.api, token, questions, levels, args.per_user, say=lambda m: print(m, flush=True))
     md = [f"# Load test{' (' + args.label + ')' if args.label else ''}, {stamp}", "",
           f"Chatbot: {args.api} · {args.per_user} questions per user, asked back to back (no reading time) · "
-          "benchmark questions", ""] + ([f"Setup: {args.setup}", ""] if args.setup else []) + [
-          "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    md += ["| " + " | ".join(str(s[c]) for c in cols) + " |" for s in table]
+          "benchmark questions", ""] + ([f"Setup: {args.setup}", ""] if args.setup else []) + table_md(table)
     (out_dir / f"{name}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     with open(out_dir / f"{name}.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["users", "user", "status", "kind", "waited", "first_word_s", "total_s",
