@@ -116,6 +116,8 @@ def main():
     ap.add_argument("--per-user", type=int, default=3, help="questions each user asks, one after another")
     ap.add_argument("--questions", default=str(ROOT / "data" / "benchmark" / "benchmark_questions.csv"))
     ap.add_argument("--out", default=str(ROOT / "results"))
+    ap.add_argument("--label", default="", help="a name for this setup, in the file name (e.g. 1gpu, 2gpu)")
+    ap.add_argument("--setup", default="", help="one line describing the setup, written in the report")
     args = ap.parse_args()
     token = os.environ.get("KSL_ADMIN_TOKEN", "")
     if not token:
@@ -126,6 +128,7 @@ def main():
 
     levels = [int(x) for x in args.users.split(",") if x.strip()]
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
+    name = f"load_test_{args.label}_{stamp}" if args.label else f"load_test_{stamp}"
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     rows, table, start = [], [], 0
@@ -145,19 +148,20 @@ def main():
             "total_p90", "waited_pct", "answers_per_min"]
     head = ["Users at once", "Questions", "OK", "Busy", "Errors", "First words (median s)", "First words (p90 s)",
             "Full answer (median s)", "Full answer (p90 s)", "Had to wait", "Answers per minute"]
-    md = [f"# Load test, {stamp}", "", f"Chatbot: {args.api} · {args.per_user} questions per user, asked back to "
-          "back (no reading time) · benchmark questions", "",
+    md = [f"# Load test{' (' + args.label + ')' if args.label else ''}, {stamp}", "",
+          f"Chatbot: {args.api} · {args.per_user} questions per user, asked back to back (no reading time) · "
+          "benchmark questions", ""] + ([f"Setup: {args.setup}", ""] if args.setup else []) + [
           "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     md += ["| " + " | ".join(str(s[c]) for c in cols) + " |" for s in table]
-    (out_dir / f"load_test_{stamp}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    with open(out_dir / f"load_test_{stamp}.csv", "w", newline="", encoding="utf-8") as f:
+    (out_dir / f"{name}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    with open(out_dir / f"{name}.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["users", "user", "status", "kind", "waited", "first_word_s", "total_s",
                                           "question"])
         w.writeheader()
         for r in rows:
             w.writerow({k: r.get(k) for k in w.fieldnames})
     print("\n" + "\n".join(md))
-    print(f"\nSaved: {out_dir}/load_test_{stamp}.md and .csv")
+    print(f"\nSaved: {out_dir}/{name}.md and .csv")
 
 
 if __name__ == "__main__":

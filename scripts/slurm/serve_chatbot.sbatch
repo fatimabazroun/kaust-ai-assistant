@@ -7,6 +7,13 @@
 #     BACKEND=vllm   (default) answer with vLLM, 8-bit (fp8), from the vllm-cu12 venv. BACKEND=hf = 4-bit model in process
 #     SMOKE=1        run the test questions (6 + streaming + 40 out-of-scope) once it is up: logs/smoke-<job>.md
 #     CALIBRATE=1    first measure the quick-refusal level (334 real + 40 off-topic questions, search only, ~10 min)
+#     LOADTEST=1     run the load test on itself once it is up, save results/, then end (no laptop needed):
+#                    LOADTEST_USERS=1,4,8,16,32 (default), LOADTEST_LABEL=name for the results file
+#     SEARCH_GPU=1   two GPUs: vLLM alone on the first, the search (embedder + reranker) on the second.
+#                    Submit with --gpus=2 (and VLLM_GPU_UTIL defaults to 0.90, as vLLM has its GPU to itself)
+#     VLLM_EAGER=0   CUDA graphs instead of eager mode (faster writing); VLLM_EXTRA="..." adds vLLM flags
+#                    (default with VLLM_EAGER=0: -O0, i.e. no torch.compile, which needs nvcc that Ibex lacks)
+#   Load test, unattended:  sbatch --time=01:30:00 --export=ALL,LOADTEST=1,LOADTEST_LABEL=1gpu scripts/slurm/serve_chatbot.sbatch
 #   With the test questions:  sbatch --export=ALL,SMOKE=1 --mail-type=... scripts/slurm/serve_chatbot.sbatch
 #   vLLM needs its container once (login node, ~10 GB):
 #     export SINGULARITY_TMPDIR=/ibex/user/$USER/tmp SINGULARITY_CACHEDIR=/ibex/user/$USER/singularity_cache
@@ -43,7 +50,16 @@ export KSL_RATE_LIMIT_PER_MIN=${KSL_RATE_LIMIT_PER_MIN:-200}     # a test copy: 
 BACKEND=${BACKEND:-vllm}                                   # the chosen setup; BACKEND=hf = 4-bit model in process
 VLLM_VENV=${VLLM_VENV-/ibex/user/$USER/venvs/vllm-cu12}   # VLLM_VENV= (empty) = use the container instead
 VLLM_SIF=${VLLM_SIF:-/ibex/user/$USER/containers/vllm-openai.sif}
-VLLM_GPU_UTIL=${VLLM_GPU_UTIL:-0.78}  # vLLM's share of the A100 (bf16 weights ~54 GB + cache); the rest is search
+SEARCH_GPU=${SEARCH_GPU:-0}
+if [ "$SEARCH_GPU" = "1" ]; then
+    IFS=',' read -r -a GPU_IDS <<< "${CUDA_VISIBLE_DEVICES:-0,1}"
+    [ "${#GPU_IDS[@]}" -ge 2 ] || { echo "ERROR: SEARCH_GPU=1 needs two GPUs (submit with --gpus=2)"; exit 1; }
+    VLLM_DEVICE=${GPU_IDS[0]}; SEARCH_DEVICE=${GPU_IDS[1]}
+    VLLM_GPU_UTIL=${VLLM_GPU_UTIL:-0.90}  # vLLM has the first GPU to itself
+else
+    VLLM_DEVICE=${CUDA_VISIBLE_DEVICES:-0}; SEARCH_DEVICE=${CUDA_VISIBLE_DEVICES:-0}
+    VLLM_GPU_UTIL=${VLLM_GPU_UTIL:-0.78}  # vLLM's share of the A100 (weights + cache); the rest is the search
+fi
 
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1]); s.close()'; }
 
@@ -93,20 +109,25 @@ if [ "$BACKEND" = "vllm" ]; then
     # (bitsandbytes 4-bit is not available in vLLM 0.32.)
     VLLM_QUANT=${VLLM_QUANT-fp8}          # the chosen setup: 8-bit; VLLM_QUANT= (empty) for full precision
     [ -n "$VLLM_QUANT" ] && VLLM_ARGS+=(--quantization "$VLLM_QUANT")
+    export VLLM_USE_FLASHINFER_SAMPLER=0 VLLM_ATTENTION_BACKEND=${VLLM_ATTENTION_BACKEND:-FLASH_ATTN}
     if [ "${VLLM_EAGER:-1}" = "1" ]; then
         VLLM_ARGS+=(--enforce-eager)
-        export VLLM_USE_FLASHINFER_SAMPLER=0 VLLM_ATTENTION_BACKEND=${VLLM_ATTENTION_BACKEND:-FLASH_ATTN}
+    else
+        read -r -a EXTRA <<< "${VLLM_EXTRA:--O0}"     # CUDA graphs without torch.compile (no nvcc on Ibex)
+        VLLM_ARGS+=("${EXTRA[@]}")
     fi
     if [ -n "${VLLM_VENV:-}" ]; then
         [ -x "$VLLM_VENV/bin/vllm" ] || { echo "ERROR: no vllm in $VLLM_VENV"; exit 1; }
         echo "Starting vLLM from $VLLM_VENV (${VLLM_QUANT:-bf16}, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
         # its own Python (3.12) in a subshell, so the chatbot keeps the deepeval environment
         ( module load python/3.12.1 >/dev/null 2>&1; unset PYTHONPATH; source "$VLLM_VENV/bin/activate"
+          export CUDA_VISIBLE_DEVICES=$VLLM_DEVICE
           vllm --version; HF_HUB_OFFLINE=1 exec vllm "${VLLM_ARGS[@]}" ) > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
     else
         [ -f "$VLLM_SIF" ] || { echo "ERROR: no vLLM container at $VLLM_SIF (see the pull command at the top)"; exit 1; }
         echo "Starting vLLM from $VLLM_SIF (${VLLM_QUANT:-bf16}, $VLLM_GPU_UTIL of the GPU) ... | $(date)"
-        HF_HUB_OFFLINE=1 singularity exec --nv -B /ibex/user:/ibex/user --env HF_HOME="$HF_HOME" "$VLLM_SIF" \
+        HF_HUB_OFFLINE=1 CUDA_VISIBLE_DEVICES=$VLLM_DEVICE singularity exec --nv -B /ibex/user:/ibex/user \
+            --env HF_HOME="$HF_HOME" "$VLLM_SIF" \
             vllm "${VLLM_ARGS[@]}" > "logs/slurm/vllm-$SLURM_JOB_ID.log" 2>&1 &
     fi
     VPID=$!
@@ -126,7 +147,8 @@ fi
 PORT=$(free_port)
 NODE=$(hostname -s)
 export KSL_ALLOWED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
-python3 -m ksl_assistant.api --host 0.0.0.0 --port "$PORT" > "logs/slurm/ksl-api-$SLURM_JOB_ID.log" 2>&1 &
+CUDA_VISIBLE_DEVICES=$SEARCH_DEVICE python3 -m ksl_assistant.api --host 0.0.0.0 --port "$PORT" \
+    > "logs/slurm/ksl-api-$SLURM_JOB_ID.log" 2>&1 &
 APID=$!
 trap 'kill $APID $QPID $VPID 2>/dev/null || true' EXIT
 
@@ -141,6 +163,16 @@ if [ "${SMOKE:-0}" = "1" ]; then
     echo "Test questions ($BACKEND) ... | $(date)"
     python3 scripts/smoke_test.py --url "http://127.0.0.1:$PORT" --out "logs/smoke-$SLURM_JOB_ID.md" \
         --oos data/check/out_of_scope_questions.jsonl || echo "WARNING: smoke test failed"
+fi
+if [ "${LOADTEST:-0}" = "1" ]; then
+    LABEL=${LOADTEST_LABEL:-$([ "$SEARCH_GPU" = "1" ] && echo 2gpu || echo 1gpu)$([ "${VLLM_EAGER:-1}" = "0" ] && echo -cudagraphs)}
+    echo "Load test '$LABEL' (users ${LOADTEST_USERS:-1,4,8,16,32}) ... | $(date)"
+    python3 -m ksl_assistant.evaluation.load_test --api "http://127.0.0.1:$PORT" --users "${LOADTEST_USERS:-1,4,8,16,32}" \
+        --label "$LABEL" --setup "GPUs: $([ "$SEARCH_GPU" = "1" ] && echo "2 (vLLM / search)" || echo "1 (shared)"), \
+eager: ${VLLM_EAGER:-1}, quantization: ${VLLM_QUANT:-bf16}, KSL_MAX_PARALLEL: ${KSL_MAX_PARALLEL:-8}, job $SLURM_JOB_ID" \
+        || echo "WARNING: the load test failed"
+    echo "Load test done: results/load_test_${LABEL}_*.md | $(date)"
+    exit 0
 fi
 cat <<MSG
 
