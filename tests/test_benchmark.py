@@ -3,8 +3,8 @@ refusal shortcut and the report. Run: python -m pytest -q"""
 import json
 
 from ksl_assistant.api.settings import Settings
-from ksl_assistant.evaluation.benchmark import refusals, report
-from ksl_assistant.evaluation.benchmark.answer import answer_row, load_questions
+from evaluation.benchmark import refusals, report
+from evaluation.benchmark.answer import answer_row, load_questions
 from ksl_assistant.rag.postprocess import REFUSAL
 
 
@@ -57,7 +57,7 @@ def test_report(tmp_path):
 
 
 def test_quality_scores(monkeypatch):
-    from ksl_assistant.evaluation.benchmark import quality
+    from evaluation.benchmark import quality
     assert quality.context_precision([True, False, True]) == round((1 / 1 + 2 / 3) / 2, 4)
     assert quality.context_precision([False, False]) == 0.0
     assert quality.context_precision([True, True]) == 1.0
@@ -66,3 +66,4 @@ def test_quality_scores(monkeypatch):
     assert quality.judge_relevancy("q", "a", "rules", "sys")["answer_relevancy"] == 0.5
     out = quality.judge_context("q", "ref", ["c1", "c2"], "rules", "sys")
     assert out["context_precision"] == 0.5 and out["chunks_useful"] == [False, True]
+

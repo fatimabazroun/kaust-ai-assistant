@@ -29,7 +29,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from ..api.security import neutralize
+from ..guardrails.security import neutralize
 from .postprocess import REFUSAL, strip_app_parts
 
 PROMPT_TURNS = 3          # earlier user/assistant exchanges shown to the model
@@ -96,6 +96,23 @@ class State(TypedDict, total=False):
     timing: dict
 
 
+def add_tokens(timing: dict, out: dict) -> dict:
+    """Adds one model call's tokens (in = prompt with chunks, out = written) to the answer's totals, for the logs
+    and the cost analysis. The understand step and the answer are both counted."""
+    for k in ("tokens_in", "tokens_out"):
+        if out.get(k) is not None:
+            timing[k] = int(timing.get(k) or 0) + int(out[k])
+    return timing
+
+
+def _stream(engine, msgs, stop, usage):
+    """The answer model's stream; engines without token counts (older or test ones) just stream."""
+    try:
+        return engine.generate_stream(msgs, stop=stop, usage=usage)
+    except TypeError:
+        return engine.generate_stream(msgs, stop=stop)
+
+
 SEARCH_GRACE_S = 1.5    # waiting longer than this for the search: the widget says "Lots of questions right now"
 
 
@@ -138,7 +155,7 @@ def build_graph(engine):
         with gen_slots:
             out = engine.generate(msgs, max_new_tokens=80)
         label = re.sub(r"[^A-Z]", "", out["text"].strip().upper())
-        timing = {**state.get("timing", {}), "rewrite_ms": out["ms"]}
+        timing = add_tokens({**state.get("timing", {}), "rewrite_ms": out["ms"]}, out)
         if label in NOT_A_QUESTION and len(out["text"].strip()) <= 16:      # not a question: no search, no answer
             reply = NOT_A_QUESTION[label]
             if label == "NONE" and asked:                                    # the app had just asked something
@@ -185,7 +202,7 @@ def build_graph(engine):
         with gen_slots:
             out = engine.generate(messages(state))
         return {"answer": out["text"], "truncated": out["truncated"],
-                "timing": {**state.get("timing", {}), "generation_ms": out["ms"]}}
+                "timing": add_tokens({**state.get("timing", {}), "generation_ms": out["ms"]}, out)}
 
     g = StateGraph(State)
     g.add_node("rewrite", rewrite)
@@ -231,7 +248,7 @@ def build_graph(engine):
         if stopped():
             return
         yield "stage", "answering"
-        t0 = time.perf_counter()
+        t0, usage = time.perf_counter(), {}
         parts = []
         if quick_refusal(state):
             state["quick_refusal"] = True
@@ -246,7 +263,7 @@ def build_graph(engine):
                         return
                 yield "stage", "answering"
             try:
-                for piece in engine.generate_stream(messages(state), stop=stop):
+                for piece in _stream(engine, messages(state), stop, usage):
                     if stopped():                # the model stops generating: the slot is free again
                         return
                     parts.append(piece)
@@ -255,7 +272,8 @@ def build_graph(engine):
                 gen_slots.release()
         state["answer"] = "".join(parts).strip()
         state["truncated"] = False
-        state["timing"] = {**state.get("timing", {}), "generation_ms": round((time.perf_counter() - t0) * 1000)}
+        state["timing"] = add_tokens({**state.get("timing", {}),
+                                      "generation_ms": round((time.perf_counter() - t0) * 1000)}, usage)
         yield "done", state
 
     run.stream = run_stream

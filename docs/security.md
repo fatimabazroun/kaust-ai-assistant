@@ -1,7 +1,7 @@
 # Security – OWASP Top 10 for LLM Applications (2025)
 
 How the KSL Documentation Assistant handles each risk in the OWASP Top 10 for LLM Applications, 2025 edition
-(https://genai.owasp.org/llm-top-10/). Code: `src/ksl_assistant/api/security.py`, `src/ksl_assistant/api/app.py`, `src/ksl_assistant/ui/widget/ksl-chat.js`; tests:
+(https://genai.owasp.org/llm-top-10/). Code: `src/ksl_assistant/guardrails/security.py`, `src/ksl_assistant/api/app.py`, `src/ksl_assistant/ui/widget/ksl-chat.js`; tests:
 `tests/test_security.py`.
 
 The assistant's design already removes much of the risk: it answers only from public KSL documentation, has no tools,
@@ -14,7 +14,7 @@ no database writes, no user accounts, and never sends email (the user's own emai
 | **LLM03 Supply chain** | A changed model on Hugging Face, a changed package or a third-party script on the docs site | `KSL_MODEL_REVISION` pins the exact model version. No model code is downloaded and run (`trust_remote_code` is never used), and weights are loaded only from `safetensors` files, never from pickle files that can run code (`use_safetensors=True`). `torch`, `bitsandbytes` and `peft` are pinned in `requirements.txt`; pin the rest with `pip freeze` when the deployment image is built. The widget and BoopFace are served from the assistant's own server, not from a third-party CDN. |
 | **LLM04 Data and model poisoning** | Wrong or malicious text added to the docs ends up in answers | The model is not fine-tuned and never learns from user chats. The index is built only from KSL's private docs repository. Each update reports new, changed and removed chunks, and an update that makes retrieval clearly worse is not switched on (`update.py`). |
 | **LLM05 Improper output handling** | The model's text contains HTML or script, or links to phishing pages | The widget escapes all text before showing it (no HTML from the model is ever run). Only `https` links to `kaust.edu.sa` and `github.com/kaust-rccl` stay clickable, on the server (`safe_links`) and again in the widget; other links become plain text. Code blocks are shown as text and never run. The email button only accepts a `mailto:` to ibex@ or help@. Streaming (`/chat/stream`): the text so far is formatted by the same escaping renderer as finished answers (no HTML from the model is ever run, links go through the same allow-list); the leak check, link allow-list and app parts run on the finished answer, and that checked reply replaces the streamed text. Source cards are built with plain text and only for allow-listed links. "Popular this month" shows only a list a KSL person approved, cleaned to plain text (at most 8 questions of 200 characters), so no visitor's own words are shown to others. Responses carry security headers (no framing, no content sniffing, a strict content policy). |
-| **LLM06 Excessive agency** | The model takes actions on the user's behalf | It has no tools: it cannot run commands, open URLs, read files or send email. The email draft is a fixed template; the user sends it from their own email app. |
+| **LLM06 Excessive agency** | The model takes actions on the user's behalf | It has no tools: it cannot run commands, open URLs, read files or send email. The email draft is a fixed template; the user sends it from their own email app. The MCP server (`/mcp`) gives other AI apps one tool, `ask_ksl_docs`, marked read-only: it only answers a question, through the same checks as the widget, and can change nothing. Requests for any host name other than `KSL_MCP_ALLOWED_HOSTS` are refused (DNS rebinding), and MCP calls have their own rate limit. |
 | **LLM07 System prompt leakage** | A user asks the model to print its instructions | The instructions contain no secrets, addresses or keys. An answer that repeats them is replaced with the standard refusal and flagged in the log (`leaks_prompt`). |
 | **LLM08 Vector and embedding weaknesses** | Someone reads or changes the search index directly | Qdrant is not reachable from outside: no published port, only the chatbot talks to it. It also needs a key (`QDRANT_API_KEY`); on Ibex every job makes new random keys for Qdrant and vLLM, because other users' jobs on the same GPU node can reach its 127.0.0.1 (this also stops anyone else from using our model server: "LLM jacking"). The index is rebuilt only by the update pipeline from the docs repository. |
 | **LLM09 Misinformation** | Confident wrong answers | Answers use only the retrieved documentation; every answer shows its sources; when the docs do not cover a question the assistant says so (40 of 40 out-of-scope test questions refused). Faithfulness to the sources was measured at 0.94. Each answer shows source cards linking to the exact docs pages, so users can check them. |
@@ -22,7 +22,7 @@ no database writes, no user accounts, and never sends email (the user's own emai
 
 ## Monitoring
 
-`python -m ksl_assistant.insights.security_report --days 7` reads the logs and prints, per day: questions, refusals,
+`python -m ksl_assistant.observability.security_report --days 7` reads the logs and prints, per day: questions, refusals,
 injection-like questions, prompt leaks caught, secrets removed, links removed, rate-limited / queue-full / too-large
 requests, and a short "what needs a look" list with example questions and their request IDs. Run it weekly (or
 from cron) and keep the output with the review logs.
@@ -52,7 +52,7 @@ and AI interfaces. How each recommendation applies here:
 | Infrastructure | Keep secrets out of RAG data | Docs chunks are scanned before indexing; keys and tokens are removed and listed in the update summary. |
 | Supply chain | Pin and verify models, libraries and containers | Model revision pinned (`KSL_MODEL_REVISION`), Qdrant and vLLM images pinned, safetensors only, no remote code, BoopFace vendored (no CDN). Before each deployment run `pip-audit -r requirements.txt` and pin the image's packages with `pip freeze`. |
 | Supply chain | Sanitise and check data before use | Docs come only from KSL's private repository; each update reports what changed, is scanned, and is only switched on if the retrieval check passes. |
-| Supply chain | Routinely check model behaviour | The benchmark harness (`scripts/slurm/benchmark.sbatch`) re-runs the 200 questions with the same judges; run it after any model, prompt or docs-pipeline change. |
+| Supply chain | Routinely check model behaviour | The benchmark harness (`infrastructure/slurm/benchmark.sbatch`) re-runs the 200 questions with the same judges; run it after any model, prompt or docs-pipeline change. |
 | Supply chain | Limit what is public about the model and data | The system prompt holds no secrets; the leak check blocks answers that repeat it. |
 | Interfaces | Sanitise input, rate-limit | Control tokens removed, size limits, 10 questions a minute per visitor, short queue. |
 | Interfaces | Detect prompt injection and watch for patterns | Injection-like questions are flagged and counted per day; five or more in a day is called out in the report. |

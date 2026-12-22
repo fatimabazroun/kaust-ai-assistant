@@ -40,9 +40,10 @@ from pydantic import BaseModel, Field
 
 from ..rag.postprocess import REFUSAL, finish
 from .email_draft import draft
+from . import answer_cache
 from . import faq as faq_store
 from .faq import load_faq
-from .security import Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets, safe_links
+from ..guardrails.security import Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets, safe_links
 from .settings import Settings
 
 log = logging.getLogger("ksl-chatbot")
@@ -50,6 +51,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 settings = Settings.load()
 state = {"engine": None, "run": None, "error": None}
 signer = Signer(settings.history_secret)
+cache = answer_cache.AnswerCache(settings.answer_cache_size, settings.answer_cache_days,
+                                 marker=settings.faq_file.parent / "docs_updated")
 if not settings.history_secret:
     log.warning("KSL_HISTORY_SECRET not set: a random key is used; chats lose earlier context after a restart")
 _queue = {"waiting": 0, "lock": threading.Lock()}
@@ -69,7 +72,11 @@ async def lifespan(app):
         log.exception("Engine failed to load")
     settings.log_dir.mkdir(parents=True, exist_ok=True)
     _clean_old_logs()
-    yield
+    if _start_mcp():
+        async with _mcp["server"].session_manager.run():
+            yield
+    else:
+        yield
 
 
 app = FastAPI(title="KSL Documentation Assistant", version="0.1.0", lifespan=lifespan)
@@ -106,6 +113,26 @@ async def limits_and_headers(request: Request, call_next):
 
 
 # The widget files (ui/widget: ksl-chat.js, boopface-adapter.js, demo.html), served from the same host as the API
+_mcp = {"server": None, "routes": []}
+
+
+def _start_mcp() -> bool:
+    """The MCP server at /mcp (api/mcp_server.py), made fresh at each start of the app (its session manager runs
+    once per instance). False when it is off or the mcp package is missing."""
+    if not settings.mcp_enabled:
+        return False
+    try:
+        from .mcp_server import build
+    except ImportError:
+        log.warning("KSL_MCP_ENABLED but the mcp package is not installed (pip install 'mcp>=2.3'): /mcp is off")
+        return False
+    for r in _mcp["routes"]:
+        app.router.routes.remove(r)
+    _mcp["server"], _mcp["routes"] = build(lambda q, who: mcp_ask(q, who), settings.mcp_allowed_hosts)
+    app.router.routes.extend(_mcp["routes"])
+    return True
+
+
 app.mount("/widget", StaticFiles(directory=str(Path(__file__).resolve().parents[1] / "ui" / "widget")),
           name="widget")
 
@@ -153,6 +180,8 @@ class ChatResponse(BaseModel):
     chunk_keys: list[str] = [] # only for the monthly build (admin key): which docs chunks the answer used
     hit_urls: list[str] = []   # only for the tests (admin key): the links of the chunks found, best first (Recall@5, MRR)
     flags: list[str] = []      # only for the tests (admin key): what the safety checks caught (prompt_leak, ...)
+    tokens_in: int | None = None   # only for the tests (admin key): tokens the model read / wrote for this answer
+    tokens_out: int | None = None
     ready: bool = False        # a KSL-approved ready answer (POST /ready), not written by the model now
     sig: str                   # the widget sends this back with the reply in later history
 
@@ -188,7 +217,7 @@ def _client_id(request: Request) -> str:
     return fwd.split(",")[-1].strip() if fwd else (request.client.host if request.client else "unknown")
 
 
-def _rate_limited(who: str) -> bool:
+def _rate_limited(who: str, limit: int = None) -> bool:
     now = time.time()
     if len(_recent) > 10000:                          # forget visitors with no recent questions (bounded memory)
         for k in [k for k, q in _recent.items() if not q or now - q[-1] > 60]:
@@ -196,7 +225,7 @@ def _rate_limited(who: str) -> bool:
     q = _recent[who]
     while q and now - q[0] > 60:
         q.popleft()
-    if len(q) >= settings.rate_limit_per_min:
+    if len(q) >= (limit or settings.rate_limit_per_min):
         return True
     q.append(now)
     return False
@@ -214,7 +243,7 @@ def _write_log(entry: dict):
 
 def _security_event(event: str, request: Request = None):
     """Monitoring: blocked or refused requests (too many questions, queue full, too large), one line each, with the
-    time and request ID only (no address, no text). insights/security_report.py counts them."""
+    time and request ID only (no address, no text). observability/security_report.py counts them."""
     try:
         path = settings.log_dir / f"security_{datetime.date.today().isoformat()}.jsonl"
         with open(path, "a", encoding="utf-8") as f:
@@ -342,8 +371,22 @@ def _source_cards(found: list, hits: list) -> list:
     return cards
 
 
+def _cache_key(req: ChatRequest, question: str, history: list, admin: bool):
+    """First questions only, not the tests' (admin) ones: see answer_cache.py."""
+    return answer_cache.key(question) if not history and not req.history and not admin else None
+
+
+def _cached(key, rid):
+    """A cached answer for this first question, ready for _respond, or None."""
+    out = cache.get(key) if key else None
+    if out is not None:
+        out["timing"] = {"cached": True}       # no search, no model: the log shows it, without token counts
+        out["cached"] = True
+    return out
+
+
 def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: float, streamed: bool,
-             rid: str = "", admin: bool = False) -> dict:
+             rid: str = "", admin: bool = False, cache_key: str = None, via: str = "widget") -> dict:
     """Safety checks on the finished answer, the app's own parts, the review log; the reply as /chat returns it."""
     answer, flags = out["answer"], []
     if looks_like_injection(req.message):                                       # LLM01: flagged and counted
@@ -372,24 +415,64 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
                     "total_ms": round((time.perf_counter() - t0) * 1000), "truncated": out.get("truncated"),
                     "history_kept": len(history), "flags": flags, "streamed": streamed,
                     "quick_refusal": bool(out.get("quick_refusal")), "intent": out.get("intent", ""),
-                    "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None)})
+                    "top_score": max((h.get("score", 0) for h in out["search"].get("hits") or []), default=None),
+                    "cached": bool(out.get("cached")), "via": via})
     if result["kind"] in ("answer", "partial", "refusal") and not admin:
         _remember_rateable(rid)
+    if cache_key and answer_cache.worth_keeping(out, result["kind"], flags):
+        cache.put(cache_key, out)
     return ChatResponse(question=out["question"], sig=signer.sign(result["reply"]),
                         chunk_keys=list(out["search"].get("chunk_keys") or []) if admin else [],
                         hit_urls=[h.get("url") or "" for h in out["search"].get("hits") or []] if admin else [],
                         flags=flags if admin else [],
+                        tokens_in=out.get("timing", {}).get("tokens_in") if admin else None,
+                        tokens_out=out.get("timing", {}).get("tokens_out") if admin else None,
                         request_id=rid if result["kind"] in ("answer", "partial", "refusal") else "",
                         sources=_source_cards(result["sources"], out["search"].get("hits")),
                         pages=_top_pages(out["search"].get("hits")),
                         **{k: result[k] for k in ("reply", "kind", "system", "email_tips", "followup")}).model_dump()
 
 
+def mcp_ask(question: str, client: str) -> str:
+    """The MCP tool ask_ksl_docs (api/mcp_server.py): one first question, the same checks, queue, cache and log
+    as the widget. Raises ValueError with the message the calling AI shows the user."""
+    if state["run"] is None:
+        raise ValueError("The KSL assistant is starting or unavailable. Please try again in a few minutes.")
+    question = (question or "").strip()
+    if not question:
+        raise ValueError("Please send a question.")
+    if len(question) > settings.max_question_chars:
+        raise ValueError(f"Please keep the question under {settings.max_question_chars} characters.")
+    if _rate_limited(client, settings.mcp_rate_limit_per_min):
+        _security_event("rate_limited", None)
+        raise ValueError("Too many questions in a minute. Please wait a moment and try again.")
+    req = ChatRequest(message=question, history=[], greet=False)
+    q, rid, t0 = neutralize(question), uuid.uuid4().hex[:12], time.perf_counter()
+    key = answer_cache.key(q)
+    out = _cached(key, rid)
+    if out is None:
+        try:
+            _enter_queue()
+        except HTTPException as e:
+            raise ValueError(e.detail) from None
+        try:
+            out = state["run"](q, [])
+        finally:
+            _leave_queue()
+    r = _respond(out, req, q, [], t0, streamed=False, rid=rid, cache_key=key, via="mcp")
+    links = [f"- [{s.get('title') or s.get('url')}]({s['url']})" for s in r.get("sources") or [] if s.get("url")]
+    return r["reply"] + ("\n\nSources:\n" + "\n".join(links) if links and "](http" not in r["reply"] else "")
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest, request: Request):
     question, history = _admit(req, request)
+    t0, admin, rid = time.perf_counter(), _is_admin(request), request.state.rid
+    key = _cache_key(req, question, history, admin)
+    hit = _cached(key, rid)
+    if hit is not None:                        # asked before: no queue, no search, no model
+        return _respond(hit, req, question, history, t0, streamed=False, rid=rid, admin=admin)
     _enter_queue(request)
-    t0 = time.perf_counter()
     try:
         out = state["run"](question, history)
     except Exception:
@@ -398,8 +481,7 @@ def chat(req: ChatRequest, request: Request):
                                  "help@hpc.kaust.edu.sa.")
     finally:
         _leave_queue()
-    return _respond(out, req, question, history, t0, streamed=False, rid=request.state.rid,
-                    admin=_is_admin(request))
+    return _respond(out, req, question, history, t0, streamed=False, rid=rid, admin=admin, cache_key=key)
 
 
 def _event(name: str, data) -> str:
@@ -416,11 +498,18 @@ def chat_stream(req: ChatRequest, request: Request):
     rid = request.state.rid
     admin = _is_admin(request)          # the load test and the monthly build: not logged, no rate limit
 
+    key = _cache_key(req, question, history, admin)
+
     async def events():
         # The answer is made in its own thread and handed over piece by piece. When the visitor presses stop or
         # closes the chat (the connection drops), `stop` is set: the thread stops after the current piece, closes
         # the model's stream (vLLM stops generating) and releases the GPU lock, so the next question starts at once.
         # The queue place is taken here, inside the stream, so it is always given back.
+        hit = _cached(key, rid)
+        if hit is not None:                    # asked before: the whole answer at once, like a quick refusal
+            yield _event("done", _respond(hit, req, question, history, time.perf_counter(), streamed=True,
+                                          rid=rid, admin=admin))
+            return
         try:
             _enter_queue(request)
         except HTTPException as e:
@@ -462,7 +551,7 @@ def chat_stream(req: ChatRequest, request: Request):
                     break
                 if kind == "done":
                     yield _event("done", _respond(value, req, question, history, t0, streamed=True, rid=rid,
-                                                  admin=admin))
+                                                  admin=admin, cache_key=key))
                 elif kind == "delta":
                     yield _event("delta", {"text": value})
                 else:

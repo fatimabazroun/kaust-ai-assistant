@@ -1,6 +1,6 @@
 # Automatic index update: docs -> chunks -> Qdrant -> check -> switch.
 # Used by: python -m ksl_assistant.ingestion.update --config configs/update_pipeline.yaml --docs-path <docs> [--commit <sha>]
-# Started by a push to the docs repo (deploy/docs_repo/update-assistant.yml) or by hand.
+# Started by a push to the docs repo (infrastructure/github/update-assistant.yml) or by hand.
 
 docs:
   # When the GitHub workflow runs, it passes the checked-out docs with --docs-path and nothing here is needed.

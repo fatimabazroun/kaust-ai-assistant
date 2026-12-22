@@ -53,9 +53,10 @@ class HFModel:
             g = self.model.generate(**ids, max_new_tokens=max_new, do_sample=False)
         new = g[0][ids["input_ids"].shape[1]:]
         return {"text": self.tok.decode(new, skip_special_tokens=True).strip(),
-                "truncated": int(new.shape[0]) >= max_new, "ms": round((time.perf_counter() - t0) * 1000)}
+                "truncated": int(new.shape[0]) >= max_new, "ms": round((time.perf_counter() - t0) * 1000),
+                "tokens_in": int(ids["input_ids"].shape[1]), "tokens_out": int(new.shape[0])}
 
-    def generate_stream(self, messages: list, max_new_tokens: int = None, stop=None):
+    def generate_stream(self, messages: list, max_new_tokens: int = None, stop=None, usage=None):
         """The same greedy answer, yielded as the model writes it. Setting `stop` (the visitor closed the chat)
         ends the generation early; the GPU work is always finished before this returns."""
         from transformers import StoppingCriteria, StoppingCriteriaList, TextIteratorStreamer
@@ -66,12 +67,16 @@ class HFModel:
                 return stop.is_set()
 
         streamer = TextIteratorStreamer(self.tok, skip_prompt=True, skip_special_tokens=True, timeout=600)
-        kwargs = dict(**self._inputs(messages), max_new_tokens=max_new_tokens or self.max_new_tokens,
+        inputs = self._inputs(messages)
+        n_in = int(inputs["input_ids"].shape[1])
+        kwargs = dict(**inputs, max_new_tokens=max_new_tokens or self.max_new_tokens,
                       do_sample=False, streamer=streamer, stopping_criteria=StoppingCriteriaList([_Stop()]))
 
         def work():
             with self.torch.no_grad():
-                self.model.generate(**kwargs)
+                g = self.model.generate(**kwargs)
+            if usage is not None:                  # tokens in and out, for the logs (cost)
+                usage.update(tokens_in=n_in, tokens_out=int(g.shape[1]) - n_in)
 
         t = threading.Thread(target=work, daemon=True)
         t.start()
@@ -95,6 +100,8 @@ class VLLMModel:
         body = {"model": self.model, "messages": messages, "temperature": 0,
                 "max_tokens": max_new_tokens or self.max_new_tokens, "stream": stream,
                 "chat_template_kwargs": {"enable_thinking": False}}
+        if stream:                                 # the last piece then carries the token counts
+            body["stream_options"] = {"include_usage": True}
         headers = {"Content-Type": "application/json"}
         key = os.environ.get("VLLM_API_KEY", "")      # the vLLM server's key: other users on the node cannot use it
         if key:
@@ -106,11 +113,12 @@ class VLLMModel:
         t0 = time.perf_counter()
         with urllib.request.urlopen(self._request(messages, max_new_tokens, False), timeout=self.timeout) as r:
             out = json.loads(r.read())
-        choice = out["choices"][0]
+        choice, used = out["choices"][0], out.get("usage") or {}
         return {"text": (choice["message"].get("content") or "").strip(),
-                "truncated": choice.get("finish_reason") == "length", "ms": round((time.perf_counter() - t0) * 1000)}
+                "truncated": choice.get("finish_reason") == "length", "ms": round((time.perf_counter() - t0) * 1000),
+                "tokens_in": used.get("prompt_tokens"), "tokens_out": used.get("completion_tokens")}
 
-    def generate_stream(self, messages: list, max_new_tokens: int = None, stop=None):
+    def generate_stream(self, messages: list, max_new_tokens: int = None, stop=None, usage=None):
         with urllib.request.urlopen(self._request(messages, max_new_tokens, True), timeout=self.timeout) as r:
             for raw in r:                      # closing the response stops vLLM's work for this request
                 if stop is not None and stop.is_set():
@@ -121,7 +129,11 @@ class VLLMModel:
                 data = line[5:].strip()
                 if data == "[DONE]":
                     return
-                piece = json.loads(data)["choices"][0].get("delta", {}).get("content")
+                chunk = json.loads(data)
+                if chunk.get("usage") and usage is not None:   # the last piece: tokens in and out (cost)
+                    usage.update(tokens_in=chunk["usage"].get("prompt_tokens"),
+                                 tokens_out=chunk["usage"].get("completion_tokens"))
+                piece = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
                 if piece:
                     yield piece
 
@@ -137,22 +149,22 @@ class FakeModel:
             msg = last.rsplit("Last message:", 1)[-1].strip()
             low = msg.lower().strip(" .!?")
             if low in ("no", "nope", "that's all", "nothing else") and "ended with the question" in last:
-                return {"text": "DONE", "truncated": False, "ms": 0}
+                return {"text": "DONE", "truncated": False, "ms": 0, **_fake_tokens(messages, "DONE")}
             if low in ("no", "yes", "hmm", "i am stuck", "help", "hi"):            # stands in for the model's judgment
-                return {"text": "NONE", "truncated": False, "ms": 0}
+                return {"text": "NONE", "truncated": False, "ms": 0, **_fake_tokens(messages, "NONE")}
             if low.startswith("thank"):
-                return {"text": "THANKS", "truncated": False, "ms": 0}
+                return {"text": "THANKS", "truncated": False, "ms": 0, **_fake_tokens(messages, "THANKS")}
             if low.startswith("what can you") or low.startswith("what else can you"):
-                return {"text": "CAPABILITIES", "truncated": False, "ms": 0}
+                return {"text": "CAPABILITIES", "truncated": False, "ms": 0, **_fake_tokens(messages, "CAPABILITIES")}
             if "email" in low:
-                return {"text": "EMAIL", "truncated": False, "ms": 0}
+                return {"text": "EMAIL", "truncated": False, "ms": 0, **_fake_tokens(messages, "EMAIL")}
             if "book a room" in low or "pizza" in low:
-                return {"text": "OFFTOPIC", "truncated": False, "ms": 0}
+                return {"text": "OFFTOPIC", "truncated": False, "ms": 0, **_fake_tokens(messages, "OFFTOPIC")}
             if "not what i meant" in low:
-                return {"text": "NOTMEANT", "truncated": False, "ms": 0}
+                return {"text": "NOTMEANT", "truncated": False, "ms": 0, **_fake_tokens(messages, "NOTMEANT")}
             if "shaheen" in conv and "shaheen" not in msg.lower():
                 msg += " on Shaheen III"
-            return {"text": msg, "truncated": False, "ms": 0}
+            return {"text": msg, "truncated": False, "ms": 0, **_fake_tokens(messages, msg)}
         q = last.split("\n", 1)[0].lower()
         if "pizza" in q or "weather" in q or "bike" in q:
             a = ("This isn't covered in the KSL documentation. Please contact help@hpc.kaust.edu.sa "
@@ -168,16 +180,25 @@ class FakeModel:
         else:
             a = ("On Ibex, run `scancel <job_id>`.\n\nSource: [Common commands]"
                  "(https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html)")
-        return {"text": a, "truncated": False, "ms": 0}
+        return {"text": a, "truncated": False, "ms": 0, **_fake_tokens(messages, a)}
 
-    def generate_stream(self, messages: list, max_new_tokens: int = None, stop=None):
+    def generate_stream(self, messages: list, max_new_tokens: int = None, stop=None, usage=None):
         delay = float(os.environ.get("KSL_FAKE_DELAY", "0"))      # >0 in the demo, to see the streaming
-        for piece in re.findall(r"\S+\s*", self.generate(messages)["text"]):
+        out = self.generate(messages)
+        if usage is not None:
+            usage.update(tokens_in=out.get("tokens_in"), tokens_out=out.get("tokens_out"))
+        for piece in re.findall(r"\S+\s*", out["text"]):
             if stop is not None and stop.is_set():
                 return
             if delay:
                 time.sleep(delay)
             yield piece
+
+
+def _fake_tokens(messages, text) -> dict:
+    """The fake model has no tokenizer: words stand in for tokens (only so the fields exist in tests)."""
+    return {"tokens_in": sum(len(str(m.get("content", "")).split()) for m in messages),
+            "tokens_out": len(text.split())}
 
 
 def load_model(s):

@@ -12,5 +12,5 @@ models
 logs
 notebooks
 mlruns
-docker/.env
+infrastructure/docker/.env
 .env

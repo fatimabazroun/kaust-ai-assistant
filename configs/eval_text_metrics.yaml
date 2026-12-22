@@ -1,5 +1,5 @@
 # Text-overlap evaluation (BLEU / ROUGE / exact match / token F1)
-# Used by: python -m ksl_assistant.evaluation.text_metrics --config configs/eval_text_metrics.yaml
+# Used by: python -m evaluation.text_metrics --config configs/eval_text_metrics.yaml
 run_name: qwen3.8-27b_base_v1
 
 input: tests/fixtures/sample_answers.jsonl      # on Ibex: data/answers/<run>.jsonl

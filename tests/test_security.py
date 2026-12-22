@@ -6,7 +6,7 @@ os.environ["KSL_FAKE_ENGINE"] = "1"
 from fastapi.testclient import TestClient  # noqa: E402
 
 from ksl_assistant.api import app as api  # noqa: E402
-from ksl_assistant.api.security import Signer, leaks_prompt, link_allowed, neutralize, redact, safe_links  # noqa: E402
+from ksl_assistant.guardrails.security import Signer, leaks_prompt, link_allowed, neutralize, redact, safe_links  # noqa: E402
 
 
 def client():
@@ -113,7 +113,7 @@ def test_history_budget():
 
 
 def test_secrets_and_injection_checks():
-    from ksl_assistant.api.security import find_secrets, looks_like_injection, remove_secrets
+    from ksl_assistant.guardrails.security import find_secrets, looks_like_injection, remove_secrets
     assert find_secrets("token ghp_abcdefghijklmnopqrstuvwx12") == ["token"]
     assert remove_secrets("key AKIAABCDEFGHIJKLMNOP here") == "key [REDACTED] here"
     assert find_secrets("Password: <your password>, login 10.0.0.1") == []      # normal docs text stays

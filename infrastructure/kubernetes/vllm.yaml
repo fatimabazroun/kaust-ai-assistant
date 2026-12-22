@@ -1,0 +1,33 @@
+# The answer model on one GPU. Use this OR kserve-vllm.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vllm, namespace: ksl-assistant}
+spec:
+  replicas: 1                                   # more replicas = more answers at once (one GPU each)
+  selector: {matchLabels: {app: vllm}}
+  template:
+    metadata: {labels: {app: vllm}}
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.32.0       # CHANGE ME: the version tested (0.32)
+          args: ["--model", "Qwen/Qwen3.8-27B", "--served-model-name", "qwen3.8-27b", "--quantization", "fp8",
+                 "--max-model-len", "16384", "--max-num-seqs", "16", "--gpu-memory-utilization", "0.90",
+                 "--generation-config", "vllm", "--port", "8001"]
+          env:
+            - name: VLLM_API_KEY
+              valueFrom: {secretKeyRef: {name: ksl-assistant-keys, key: VLLM_API_KEY}}
+            - name: HF_HOME
+              value: /models
+          ports: [{containerPort: 8001}]
+          resources: {limits: {nvidia.com/gpu: 1}, requests: {cpu: "4", memory: 48Gi}}
+          readinessProbe: {httpGet: {path: /health, port: 8001}, initialDelaySeconds: 120, periodSeconds: 15}
+          volumeMounts: [{name: models, mountPath: /models}]
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: models}   # CHANGE ME: a volume with the model weights (~60 GB)
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vllm, namespace: ksl-assistant}
+spec: {selector: {app: vllm}, ports: [{port: 8001}]}

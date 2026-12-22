@@ -1,5 +1,5 @@
 """The test job's checks (evaluation/checks.py): how replies are judged and how Recall@5 / MRR are counted."""
-from ksl_assistant.evaluation import checks
+from evaluation import checks
 
 
 def test_problems_follow_the_expectations():
@@ -50,7 +50,7 @@ def test_test_files_load():
 
 
 def test_mlflow_numbers():
-    from ksl_assistant.evaluation import mlflow_log
+    from evaluation import mlflow_log
     assert mlflow_log._num("12 / 200") == 0.06 and mlflow_log._num("87%") == 87.0 and mlflow_log._num("–") is None
     res = {"ready": {"starters": 3, "instant": 3}, "chats": {"pass_rate": 0.9},
            "load": {"levels": [{"users": 4, "first_word_median": "7.7", "first_word_p95": "12.0", "total_median": "25.6",

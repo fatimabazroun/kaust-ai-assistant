@@ -45,7 +45,7 @@ def scan_chunks(chunks: list[dict], keys: set) -> dict:
     """Security scan of the new and changed chunks before they are indexed (RAG secret sprawl and poisoned entries):
       - real keys and tokens are replaced with [REDACTED] in the chunk itself, so they can never be retrieved or shown;
       - text that reads like instructions to the model ("ignore previous instructions", control tokens) is listed."""
-    from ksl_assistant.api.security import find_secrets, looks_like_injection, remove_secrets
+    from ksl_assistant.guardrails.security import find_secrets, looks_like_injection, remove_secrets
     secrets, injection = [], []
     for c in chunks:
         if c["key"] not in keys:
@@ -185,6 +185,9 @@ def run(cfg: dict, docs_path: str, commit: str = "", force: bool = False, steps=
     if rechecked:
         lines += ["", f"Ready answers to re-check on /admin/faq ({len(rechecked)}; not shown until approved again):"] + \
                  [f"- {q}" for q in rechecked]
+    # 7. answers cached from before this update are out of date: every running chatbot drops them (answer_cache.py)
+    from ksl_assistant.api.answer_cache import mark_docs_updated
+    mark_docs_updated(faq_file)
     _summary(cfg, lines + ["", f"Switched: `{q['alias']}` now points to `{collection}`."])
     return {"result": "switched", "diff": diff, "state": state}
 

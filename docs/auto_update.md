@@ -5,7 +5,7 @@ new documentation within minutes. Nobody runs anything by hand.
 
 ```
 push to docs repo -> GitHub Actions workflow -> self-hosted runner on the chatbot server
-   -> scripts/update_index.sh -> chunks -> compare -> new Qdrant collection -> check -> switch
+   -> infrastructure/docker/update_index.sh -> chunks -> compare -> new Qdrant collection -> check -> switch
 ```
 
 ## What happens in one update (`src/ksl_assistant/ingestion/update.py`)
@@ -42,18 +42,18 @@ The runner is a small GitHub program on the chatbot server that waits for jobs. 
 4. In the runner folder, create the file `.env` pointing at the ksl-assistant folder:
    ```
    KSL_ASSISTANT_HOME=/path/to/ksl-assistant
-   KSL_UPDATE_MODE=docker        # the indexer container of docker/docker-compose.yml (the default);
+   KSL_UPDATE_MODE=docker        # the indexer container of infrastructure/docker/docker-compose.yml (the default);
                                  # or venv, with VENV=/path/to/venv, for an install without Docker
    ```
    and restart the service (`sudo ./svc.sh stop && sudo ./svc.sh start`). With Docker, the runner's user must be
-   allowed to run `docker compose` (member of the `docker` group), and `docker/.env` must exist (see deploy.md).
+   allowed to run `docker compose` (member of the `docker` group), and `infrastructure/docker/.env` must exist (see deploy.md).
 
 The runner is registered to the docs repository only. The docs repository is private, so only KSL's own pushes can
 start jobs on the server.
 
 ### 2. The workflow
 
-Copy `deploy/docs_repo/update-assistant.yml` from this repository into the docs repository as
+Copy `infrastructure/github/update-assistant.yml` from this repository into the docs repository as
 `.github/workflows/update-assistant.yml`, and push it. If the live site is built from a branch other than `main`,
 change `branches: [main]` in that file.
 
@@ -88,16 +88,16 @@ pip install -r /ibex/user/$USER/ksl-docs/docs/requirements.txt     # the docs' o
 The first run builds the whole index (every chunk is embedded); later runs only embed what changed:
 
 ```bash
-sbatch scripts/slurm/update_index.sbatch
+sbatch infrastructure/slurm/update_index.sbatch
 cat logs/update/last_summary.md
 ```
 
 ## Running an update by hand
 
 ```bash
-scripts/update_index.sh --docs-path /path/to/docs-repo            # only if something changed
-scripts/update_index.sh --docs-path /path/to/docs-repo --force    # rebuild anyway
-# with Docker directly:  cd docker && docker compose run --rm indexer [--force]
+infrastructure/docker/update_index.sh --docs-path /path/to/docs-repo            # only if something changed
+infrastructure/docker/update_index.sh --docs-path /path/to/docs-repo --force    # rebuild anyway
+# with Docker directly:  cd infrastructure/docker && docker compose run --rm indexer [--force]
 ```
 
 ## Switching back to the previous build
@@ -105,7 +105,7 @@ scripts/update_index.sh --docs-path /path/to/docs-repo --force    # rebuild anyw
 `logs/update/state.json` lists the live collection and the previous one. To go back:
 
 ```python
-# inside the indexer container: cd docker && docker compose run --rm --entrypoint python indexer
+# inside the indexer container: cd infrastructure/docker && docker compose run --rm --entrypoint python indexer
 from ksl_assistant.ingestion.steps import Steps
 from ksl_assistant.utils.config import load_config
 Steps(load_config("configs/update_pipeline.yaml")).switch_alias("ksl_docs", "<previous collection>")

@@ -61,6 +61,11 @@ class Settings:
     max_body_bytes: int = 65536
     max_waiting: int = 50
     max_parallel: int = 8              # KSL_MAX_PARALLEL: answers written at once (vLLM backend; hf is always 1)
+    answer_cache_size: int = 2000      # KSL_ANSWER_CACHE_SIZE: repeated first questions kept (0 = no cache)
+    answer_cache_days: float = 7       # KSL_ANSWER_CACHE_DAYS: how long one is kept (a docs update clears all)
+    mcp_enabled: bool = True           # KSL_MCP_ENABLED: the MCP server at /mcp (api/mcp_server.py)
+    mcp_allowed_hosts: list = field(default_factory=list)   # KSL_MCP_ALLOWED_HOSTS: the public host name(s)
+    mcp_rate_limit_per_min: int = 30   # KSL_MCP_RATE_LIMIT_PER_MIN: per calling address
     log_dir: Path = field(default_factory=lambda: _path("logs/chatbot"))
     log_retention_days: int = 90
     faq_file: Path = field(default_factory=lambda: _path("data/faq/faq.json"))
@@ -112,6 +117,11 @@ class Settings:
             max_body_bytes=int(pick("KSL_MAX_BODY_BYTES", v, "max_body_bytes", 65536)),
             max_waiting=int(pick("KSL_MAX_WAITING", v, "max_waiting", 50)),
             max_parallel=int(pick("KSL_MAX_PARALLEL", v, "max_parallel", 8)),
+            answer_cache_size=int(pick("KSL_ANSWER_CACHE_SIZE", v, "answer_cache_size", 2000)),
+            answer_cache_days=float(pick("KSL_ANSWER_CACHE_DAYS", v, "answer_cache_days", 7)),
+            mcp_enabled=str(pick("KSL_MCP_ENABLED", v, "mcp_enabled", "1")).lower() in ("1", "true", "yes", "on"),
+            mcp_allowed_hosts=_list(pick("KSL_MCP_ALLOWED_HOSTS", v, "mcp_allowed_hosts", "")),
+            mcp_rate_limit_per_min=int(pick("KSL_MCP_RATE_LIMIT_PER_MIN", v, "mcp_rate_limit_per_min", 30)),
             log_dir=_path(pick("KSL_LOG_DIR", v, "log_dir", "logs/chatbot")),
             log_retention_days=int(pick("KSL_LOG_RETENTION_DAYS", v, "log_retention_days", 90)),
             faq_file=_path(pick("KSL_FAQ_FILE", v, "faq_file", "data/faq/faq.json")),

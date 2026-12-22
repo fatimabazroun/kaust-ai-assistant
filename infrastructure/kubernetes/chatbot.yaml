@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: chatbot, namespace: ksl-assistant}
+spec:
+  replicas: 1                                   # each copy loads the search models (one GPU each)
+  selector: {matchLabels: {app: chatbot}}
+  template:
+    metadata: {labels: {app: chatbot}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000}
+      containers:
+        - name: chatbot
+          image: CHANGE-ME/ksl-assistant:latest   # built from infrastructure/docker/Dockerfile
+          ports: [{containerPort: 8000}]
+          envFrom: [{secretRef: {name: ksl-assistant-keys}}]
+          env:
+            - {name: KSL_BACKEND, value: vllm}
+            - {name: KSL_VLLM_URL, value: "http://vllm:8001/v1"}
+            - {name: QDRANT_URL, value: "http://qdrant:6333"}
+            - {name: KSL_TRUST_PROXY, value: "1"}
+            - {name: KSL_ALLOWED_ORIGINS, value: "https://docs.hpc.kaust.edu.sa"}
+            - {name: KSL_MCP_ALLOWED_HOSTS, value: "assistant.hpc.kaust.edu.sa"}   # CHANGE ME: the public name
+          resources: {limits: {nvidia.com/gpu: 1}, requests: {cpu: "2", memory: 16Gi}}
+          readinessProbe: {httpGet: {path: /health, port: 8000}, initialDelaySeconds: 60, periodSeconds: 15}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: false,
+                            capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: faq, mountPath: /app/data/faq}
+            - {name: logs, mountPath: /app/logs}
+      volumes:
+        - name: faq
+          persistentVolumeClaim: {claimName: ksl-faq}     # CHANGE ME: ready answers (faq.json), shared by copies
+        - name: logs
+          persistentVolumeClaim: {claimName: ksl-logs}    # CHANGE ME: chat / security / feedback logs (90 days)
+---
+apiVersion: v1
+kind: Service
+metadata: {name: chatbot, namespace: ksl-assistant}
+spec: {selector: {app: chatbot}, ports: [{port: 8000}]}

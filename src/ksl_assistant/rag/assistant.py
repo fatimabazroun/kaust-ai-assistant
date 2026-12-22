@@ -17,7 +17,7 @@ Libraries: threading (built in); retrieval/search.py, llm/models.py.
 """
 import threading
 
-from ..api.security import neutralize
+from ..guardrails.security import neutralize
 from ..prompts import load
 
 
@@ -60,8 +60,8 @@ class Assistant:
     def generate(self, messages, max_new_tokens=None):
         return self.model.generate(messages, max_new_tokens)
 
-    def generate_stream(self, messages, max_new_tokens=None, stop=None):
-        return self.model.generate_stream(messages, max_new_tokens, stop)
+    def generate_stream(self, messages, max_new_tokens=None, stop=None, usage=None):
+        return self.model.generate_stream(messages, max_new_tokens, stop, usage=usage)
 
 
 FAKE_HITS = {
@@ -105,5 +105,5 @@ class FakeAssistant:
     def generate(self, messages, max_new_tokens=None):
         return self.model.generate(messages, max_new_tokens)
 
-    def generate_stream(self, messages, max_new_tokens=None, stop=None):
-        return self.model.generate_stream(messages, max_new_tokens, stop)
+    def generate_stream(self, messages, max_new_tokens=None, stop=None, usage=None):
+        return self.model.generate_stream(messages, max_new_tokens, stop, usage=usage)

@@ -1,7 +1,7 @@
 """The real work of each update stage, used by update.py. Same code as the tested setup:
   build_chunks  chunking/build_chunks.py (Sphinx chunks with section labels, from ksl-rag-experiments)
   build_index   vectordb/index.py (Granite + BM25 hybrid collection; unchanged chunks reuse their vectors)
-  check         evaluation/retrieval_check.py (share of check questions whose page is in the top 5)
+  check         ingestion/retrieval_check.py (share of check questions whose page is in the top 5)
   switch_alias / delete_collection   Qdrant alias moves and clean-up
 
 The models (Granite embedding, BM25, Qwen3-Reranker-4B) are loaded once, the first time they are needed.
@@ -61,7 +61,7 @@ class Steps:
         self.last_index = build_index(self.client, chunks, collection, embedder, bm25, reuse_from, unchanged_keys)
 
     def check(self, collection: str) -> float:
-        from ksl_assistant.evaluation.retrieval_check import check
+        from ksl_assistant.ingestion.retrieval_check import check
         from ksl_assistant.retrieval.search import Searcher
         if self._searcher is None:
             embedder, bm25 = self._models()

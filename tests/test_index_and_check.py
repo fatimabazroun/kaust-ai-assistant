@@ -2,7 +2,7 @@
 import numpy as np
 from qdrant_client import QdrantClient
 
-from ksl_assistant.evaluation.retrieval_check import check, page_of
+from ksl_assistant.ingestion.retrieval_check import check, page_of
 from ksl_assistant.retrieval.search import Searcher
 from ksl_assistant.vectordb.index import build_index
 

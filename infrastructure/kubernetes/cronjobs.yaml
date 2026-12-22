@@ -1,0 +1,35 @@
+# Monthly ready-answer draft (KSL approves it on /admin/faq) and the daily security / usage report.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: faq-build, namespace: ksl-assistant}
+spec:
+  schedule: "13 6 1 * *"                        # 06:13 on the 1st of every month
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: faq-build
+              image: CHANGE-ME/ksl-assistant:latest
+              command: ["python", "-m", "ksl_assistant.insights.faq_build", "--api", "http://chatbot:8000"]
+              envFrom: [{secretRef: {name: ksl-assistant-keys}}]
+              volumeMounts: [{name: logs, mountPath: /app/logs}]
+          volumes: [{name: logs, persistentVolumeClaim: {claimName: ksl-logs}}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: daily-report, namespace: ksl-assistant}
+spec:
+  schedule: "7 5 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: report
+              image: CHANGE-ME/ksl-assistant:latest
+              command: ["python", "-m", "ksl_assistant.observability.security_report", "--days", "1"]
+              volumeMounts: [{name: logs, mountPath: /app/logs}]
+          volumes: [{name: logs, persistentVolumeClaim: {claimName: ksl-logs}}]

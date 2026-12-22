@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: qdrant, namespace: ksl-assistant}
+spec:
+  serviceName: qdrant
+  replicas: 1
+  selector: {matchLabels: {app: qdrant}}
+  template:
+    metadata: {labels: {app: qdrant}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000}
+      containers:
+        - name: qdrant
+          image: qdrant/qdrant:v1.19.1          # the version every experiment used (as in Docker Compose)
+          ports: [{containerPort: 6333}]
+          env:
+            - name: QDRANT__SERVICE__API_KEY
+              valueFrom: {secretKeyRef: {name: ksl-assistant-keys, key: QDRANT_API_KEY}}
+          volumeMounts: [{name: storage, mountPath: /qdrant/storage}]
+          resources: {requests: {cpu: "1", memory: 4Gi}, limits: {memory: 8Gi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+  volumeClaimTemplates:
+    - metadata: {name: storage}
+      spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 20Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: qdrant, namespace: ksl-assistant}
+spec: {selector: {app: qdrant}, ports: [{port: 6333}]}

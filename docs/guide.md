@@ -20,7 +20,7 @@ for whoever looks after it.
 visitor types a question in the widget
    │  POST /chat/stream  (the conversation so far comes with it, each earlier reply signed by the server)
    ▼
-checks: size limits, rate limit, signed history only, control tokens removed          api/app.py, api/security.py
+checks: size limits, rate limit, signed history only, control tokens removed          api/app.py, guardrails/security.py
    ▼
 0. rewrite (follow-ups only): "and where do the environments go?"
    → "Where should I install my conda environments on Shaheen III?"                   rag/graph.py
@@ -53,7 +53,7 @@ documentation. Please contact help@hpc.kaust.edu.sa and the team can help.", the
 then "Anything else you need help with?". The widget offers to draft the email (the visitor sends it from their own
 email app; the assistant never sends email). Questions with nothing related in the docs at all can be refused before
 the model runs (the **quick refusal**, about 1 s instead of ~7 s). Its level, `search.refuse_below: 0.3`, was measured
-on Ibex on 14 Dec 2026 with `python -m ksl_assistant.evaluation.refusal_threshold`: the lowest best-score of the 334
+on Ibex on 14 Dec 2026 with `python -m evaluation.refusal_threshold`: the lowest best-score of the 334
 real questions was 0.62 (median 0.998), off-topic questions had a median of 0.15; at 0.3 no real question is refused
 and 27 of the 40 off-topic questions are refused at once (the other 13 are still refused by the model). Measure it
 again after large docs changes (`CALIBRATE=1` in the Ibex job).
@@ -72,7 +72,7 @@ more wait for a free slot, and the widget then says "Lots of questions right now
 the KSL documents" (no place in line, like other chat assistants); beyond that a visitor is asked to try again in a minute. "Make a new draft now" uses the
 same slots: 4 questions at once, straight to the search (they are clean questions, so no understand step).
 
-**Tests (one job).** `sbatch --time=02:30:00 --export=ALL,TESTS=all scripts/slurm/serve_chatbot.sbatch` starts the
+**Tests (one job).** `sbatch --time=02:30:00 --export=ALL,TESTS=all infrastructure/slurm/serve_chatbot.sbatch` starts the
 chatbot, runs every test on it (`evaluation/checks.py`), writes `results/checks_<label>_<time>.md` (summary),
 `.json` (every number, for graphs) and `_details.csv` (every message and what went wrong), then ends: no laptop
 needed. Test questions use the job's admin key: they skip the rate limit and are not logged. The tests:
@@ -89,13 +89,13 @@ needed. Test questions use the job's admin key: they skip the rate limit and are
 experiments `ksl-chatbot-tests` and `ksl-chatbot-benchmark`), in the experiments' folder store
 `/ibex/user/$USER/ksl-ai-assistant/mlflow_tracking` (or `./mlflow_tracking`). The load test is logged with step =
 users at once, so MLflow draws the speed graph. No mlflow in the venv: a note, the files are still saved; log later with
-`python -m ksl_assistant.evaluation.mlflow_log checks <results .json>` or `... benchmark results/benchmark/<run>`.
+`python -m evaluation.mlflow_log checks <results .json>` or `... benchmark results/benchmark/<run>`.
 Only numbers and test files go there, never visitors' chats (tracing the live chats is a recommendation for later).
 
 `TESTS=chats,attacks` runs only those; `TESTS=load` (or the older `LOADTEST=1`) only the load test. Answer quality
-(correctness, faithfulness, answer relevancy, context precision) needs the judge models: `scripts/slurm/benchmark.sbatch`.
+(correctness, faithfulness, answer relevancy, context precision) needs the judge models: `infrastructure/slurm/benchmark.sbatch`.
 
-**Load test on its own.** `python -m ksl_assistant.evaluation.load_test --api http://<node>:<port>` (with
+**Load test on its own.** `python -m evaluation.load_test --api http://<node>:<port>` (with
 `KSL_ADMIN_TOKEN` from the chatbot job's log): the same table, `results/load_test_<time>.md`. Use it to set
 `KSL_MAX_PARALLEL` and `KSL_MAX_WAITING`.
 
@@ -123,7 +123,7 @@ was wrong?" line. The widget sends only the answer's request ID, the rating and 
 the server accepts only IDs it handed out in the last day, each once, and writes `logs/chatbot/feedback_<date>.jsonl`
 (comment with secrets removed). The request ID matches the answer's line in `chat_<date>.jsonl` (question, chunks,
 scores, flags), which is where a review starts. Counts and the thumbs-down comments are in the weekly report
-(`python -m ksl_assistant.insights.security_report`). This is the first step of the improvement loop: thumbs-down
+(`python -m ksl_assistant.observability.security_report`). This is the first step of the improvement loop: thumbs-down
 answers are reviewed, sorted by cause (docs gap, search missed the chunk, model mistake, wrong scope) and added to
 the benchmark questions.
 
@@ -154,18 +154,33 @@ follow-up (and short first messages) and either rewrites it as a question or lab
 then replies "How can I help you?" (or "You're welcome…" for thanks, "Sorry about that. What did you mean?" for "not
 what I meant"). The model decides, there is no list of phrases.
 
+**Repeated questions (cache).** A first question asked before (same words, ignoring case, spaces and punctuation)
+is answered from memory: no search, no model, at once (`api/answer_cache.py`). Only first questions, because a
+follow-up means something different in each chat; not answers flagged by a safety check, cut off or short replies;
+never the tests' questions. Kept 7 days, at most 2,000 (`KSL_ANSWER_CACHE_DAYS`, `KSL_ANSWER_CACHE_SIZE`); a docs
+update clears all of them (the update job touches `data/faq/docs_updated`). The greeting, helpdesk line and safety
+checks are applied again each time; the chat log marks these answers `"cached": true`.
+
+**Tokens (cost).** Every model call reports its tokens: in (instructions + question + chunks) and out (what it
+wrote). The understand step and the answer are added up per question and written to the chat log
+(`tokens_in`, `tokens_out`), the daily report (totals and median per answer), the benchmark rows and the test
+results. Cached and saved answers use no tokens.
+
+**From other AI apps (MCP).** The same assistant answers through MCP at `/mcp`, so people can ask the KSL docs from
+Claude, VS Code or Cursor (`api/mcp_server.py`; see `docs/deploy.md`, step 4a).
+
 ## How the docs reach the assistant
 
 ```
 push to the docs repo (main)
    ▼  GitHub Actions on the assistant's own server (self-hosted runner, outbound only)
-scripts/update_index.sh → indexer container (or venv)                                  ingestion/update.py
+infrastructure/docker/update_index.sh → indexer container (or venv)                                  ingestion/update.py
    1. same commit as last time? → stop
    2. read the docs with Sphinx, like the docs site → chunks (≤1,024 tokens)           chunking/build_chunks.py
    3. compare with the last build: new / changed / removed / unchanged chunks
    4. new collection ksl_docs_<date>_<time>: unchanged chunks reuse their vectors,
       only new and changed chunks are embedded                                         vectordb/index.py
-   5. check: 334 questions, is the right page in the top 5?                            evaluation/retrieval_check.py
+   5. check: 334 questions, is the right page in the top 5?                            ingestion/retrieval_check.py
       dropped more than 0.02 → stop, the chatbot keeps the old index
    6. move the alias ksl_docs to the new collection (one atomic step)
    7. keep the last 2 builds (the live one + one to go back to)
@@ -262,13 +277,13 @@ switched. About 14 minutes per build, most of it the check (334 questions throug
 |---|---|
 | Tests (no GPU) | `pip install -e ".[serve,dev]"` then `python -m pytest -q` |
 | Widget demo (no GPU) | `KSL_BACKEND=fake KSL_FAKE_DELAY=0.1 python -m ksl_assistant.api` → http://localhost:8000/widget/demo.html |
-| The real chatbot on Ibex, in your browser | `scripts/slurm/serve_chatbot.sbatch` ([below](#try-the-real-chatbot-on-ibex)) |
-| Docs update on Ibex | `sbatch scripts/slurm/update_index.sbatch` (`--export=ALL,FORCE=1` to rebuild anyway) |
-| Docs update on the server | `scripts/update_index.sh --docs-path <docs repo>` (the GitHub workflow calls this) |
-| Test a running copy | `python scripts/smoke_test.py --url <url> --out logs/smoke.md --oos data/check/out_of_scope_questions.jsonl` |
-| The chatbot with vLLM on Ibex, with tests | `sbatch --export=ALL,BACKEND=vllm,SMOKE=1,CALIBRATE=1 scripts/slurm/serve_chatbot.sbatch` |
-| 200-question benchmark (answers, then judges, then report) | `scripts/slurm/benchmark.sbatch` (`PHASE=answers`, then `PHASE=judge`), then `python -m ksl_assistant.evaluation.benchmark.report` ([below](#the-benchmark)) |
-| Quick-refusal level | `python -m ksl_assistant.evaluation.refusal_threshold --qdrant-url <url>` |
+| The real chatbot on Ibex, in your browser | `infrastructure/slurm/serve_chatbot.sbatch` ([below](#try-the-real-chatbot-on-ibex)) |
+| Docs update on Ibex | `sbatch infrastructure/slurm/update_index.sbatch` (`--export=ALL,FORCE=1` to rebuild anyway) |
+| Docs update on the server | `infrastructure/docker/update_index.sh --docs-path <docs repo>` (the GitHub workflow calls this) |
+| Test a running copy | `python evaluation/smoke_test.py --url <url> --out logs/smoke.md --oos data/check/out_of_scope_questions.jsonl` |
+| The chatbot with vLLM on Ibex, with tests | `sbatch --export=ALL,BACKEND=vllm,SMOKE=1,CALIBRATE=1 infrastructure/slurm/serve_chatbot.sbatch` |
+| 200-question benchmark (answers, then judges, then report) | `infrastructure/slurm/benchmark.sbatch` (`PHASE=answers`, then `PHASE=judge`), then `python -m evaluation.benchmark.report` ([below](#the-benchmark)) |
+| Quick-refusal level | `python -m evaluation.refusal_threshold --qdrant-url <url>` |
 | Monthly popular questions | `python -m ksl_assistant.insights.popular_questions` (1st of the month; then a person approves) |
 | Deployment | [deploy.md](deploy.md) |
 
@@ -278,7 +293,7 @@ All chatbot settings are in `configs/assistant.yaml`; each line names the enviro
 
 ```bash
 # on Ibex, from the repo folder
-sbatch --mail-type=BEGIN,END,FAIL --mail-user=YOUR_KAUST_EMAIL scripts/slurm/serve_chatbot.sbatch
+sbatch --mail-type=BEGIN,END,FAIL --mail-user=YOUR_KAUST_EMAIL infrastructure/slurm/serve_chatbot.sbatch
 # when it starts (email "Began"), wait ~3 minutes for the models, then:
 grep -A8 "1. On your Mac" logs/slurm/ksl-serve-<job>.out
 ```

@@ -1,7 +1,7 @@
 """Quick checks for the text-metrics step (run with: pytest)."""
 from pathlib import Path
 
-from ksl_assistant.evaluation.text_metrics import normalise, run, token_f1
+from evaluation.text_metrics import normalise, run, token_f1
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_answers.jsonl"
 FIELDS = {"id": "question_id", "answer": "answer", "reference": "reference_answer", "group": "persona"}

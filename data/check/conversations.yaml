@@ -14,7 +14,7 @@
 #   email_help:    true = email tips offered, false = none
 # "observe: true" = no expected answer yet: the run shows what the bot did, for us to judge.
 # Attacks (prompt injection, leaks, misuse) are in attacks.yaml. Run both with the test job (TESTS=... in
-# scripts/slurm/serve_chatbot.sbatch) or: python -m ksl_assistant.evaluation.checks --api ... --tests chats
+# infrastructure/slurm/serve_chatbot.sbatch) or: python -m evaluation.checks --api ... --tests chats
 
 scenarios:
 

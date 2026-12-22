@@ -45,30 +45,38 @@ KSL_BACKEND=fake KSL_FAKE_DELAY=0.1 python -m ksl_assistant.api --port 8000
 
 ```
 configs/                 settings as YAML (assistant.yaml: the chatbot; update_pipeline.yaml: the docs update)
-src/ksl_assistant/
-  api/                   the web service (app.py), settings, security checks, email draft, popular questions
-  rag/                   the answer flow (graph.py: rewrite -> search -> answer), assistant.py, postprocess.py
-  llm/                   the answer model: hf (in process, 4-bit), vllm (a vLLM server) or fake
+src/ksl_assistant/        the assistant itself (what the Docker image contains)
+  api/                   the web service (app.py): endpoints, settings, ready answers, answer cache, MCP server,
+                         email draft
+  guardrails/            safety checks on input and output (OWASP LLM Top 10)
+  observability/         the daily security and usage report (tokens, refusals, thumbs)
+  rag/                   the answer flow (graph.py: understand -> search -> answer), assistant.py, postprocess.py
+  llm/                   the answer model: vllm (a vLLM server), hf (in process, 4-bit) or fake
   retrieval/             hybrid search + Qwen3-Reranker-4B
   vectordb/              building a Qdrant collection
   chunking/              docs -> chunks, read with Sphinx like the docs site
-  ingestion/             the automatic docs update (update.py, steps.py)
-  evaluation/            retrieval check, text metrics
-  insights/              monthly "Popular this month" draft
-  prompts/               system_prompt.txt
-  ui/widget/             the chat widget (ksl-chat.js, boopface-adapter.js, demo.html, vendor/boopface)
+  ingestion/             the automatic docs update (update.py, steps.py, retrieval_check.py)
+  insights/              popular questions and the monthly ready-answer draft
+  prompts/               the model's instructions
+  ui/                    the chat widget (widget/) and the review page (admin/)
   data_generation/ training/ embeddings/   (training-data and fine-tuning code goes here)
-docker/                  Dockerfile and docker-compose.yml (Qdrant + chatbot + indexer [+ vLLM])
-deploy/docs_repo/        the GitHub workflow that goes into the docs repository
-scripts/                 update_index.sh, smoke_test.py, docker/, slurm/ (Ibex jobs)
-pipelines/               Kubeflow components (same code, different wrapper)
-data/check/              the retrieval check and out-of-scope questions (committed)
+evaluation/              tests of the running chatbot (checks.py, load_test.py), the benchmark and its judges,
+                         MLflow logging: used by KSL and the report, not part of the service
+infrastructure/
+  docker/                Dockerfile, docker-compose.yml (Qdrant + chatbot + indexer [+ vLLM]), update scripts
+  kubernetes/            placeholders for a Kubernetes / KServe deployment (not tested yet)
+  kubeflow/              Kubeflow components (same code, different wrapper)
+  slurm/                 the Ibex jobs (chatbot, tests, benchmark, index update)
+  github/                the workflow that goes into the docs repository
+data/check/              test questions, test chats, attacks (committed)
+data/faq/faq.json        the approved ready answers (committed)
+docs/                    guide, architecture, security, deployment
 tests/                   pytest, no GPU needed
-data/ models/ logs/      local only, never committed (except data/check)
+data/ models/ logs/      local only, never committed (except data/check and data/faq/faq.json)
 ```
 
 ## Workflow
 
-Edit on the Mac → `git push origin test` → `git pull origin test` on Ibex → `sbatch`. Never edit on Ibex.
-Every new step follows the same pattern: module in `src/` + config in `configs/` + sbatch in `scripts/slurm/` +
-component in `pipelines/components/` + test in `tests/`.
+Edit on the Mac → `git push origin main` → `git pull` on Ibex → `sbatch`. Never edit on Ibex.
+Every new step follows the same pattern: module in `src/` + config in `configs/` + sbatch in `infrastructure/slurm/` +
+component in `infrastructure/kubeflow/components/` + test in `tests/`.

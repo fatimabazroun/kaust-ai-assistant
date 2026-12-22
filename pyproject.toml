@@ -15,7 +15,9 @@ dependencies = [
 
 [project.optional-dependencies]
 # the web service and the RAG flow (no models): enough for the tests and the widget demo with KSL_BACKEND=fake
-serve = ["fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2", "langgraph>=0.2", "qdrant-client>=1.12", "httpx"]
+# mcp: the MCP server at /mcp (api/mcp_server.py); without it the chatbot runs and /mcp is off
+serve = ["fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2", "langgraph>=0.2", "qdrant-client>=1.12", "httpx",
+         "mcp>=2.3"]
 # the models in the service: search (Granite, BM25, Qwen3-Reranker-4B) and Qwen3.8-27B in 4 bits (backend hf);
 # torch is installed first, from the CUDA 12.8 index
 models = ["transformers>=4.57", "accelerate", "bitsandbytes==0.50.2", "peft==0.22.0", "sentence-transformers>=5",
@@ -32,11 +34,11 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ksl_assistant.prompts" = ["*.txt"]
-"ksl_assistant.ui" = ["widget/*", "widget/vendor/*", "widget/vendor/boopface/*", "widget/vendor/boopface/src/*", "widget/vendor/boopface/src/expressions/*", "widget/vendor/boopface/src/skins/*", "widget/vendor/boopface/src/voice-look/*"]
+"ksl_assistant.ui" = ["admin/*", "widget/*", "widget/vendor/*", "widget/vendor/boopface/*", "widget/vendor/boopface/src/*", "widget/vendor/boopface/src/expressions/*", "widget/vendor/boopface/src/skins/*", "widget/vendor/boopface/src/voice-look/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]          # src = the assistant; "." = evaluation/ (tests and benchmarks, not installed)
 
 [tool.ruff]
 line-length = 110

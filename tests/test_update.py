@@ -27,7 +27,8 @@ class FakeSteps:
 def cfg(tmp_path):
     return {"chunks": {"output_dir": str(tmp_path / "chunks")},
             "qdrant": {"url": "", "alias": "ksl_docs", "collection_prefix": "ksl_docs", "keep_last": 2},
-            "check": {"max_drop": 0.02}, "state_file": str(tmp_path / "state.json"), "log_dir": str(tmp_path / "log")}
+            "check": {"max_drop": 0.02}, "state_file": str(tmp_path / "state.json"), "log_dir": str(tmp_path / "log"),
+            "faq_file": str(tmp_path / "faq" / "faq.json")}
 
 
 A = [{"key": "p1#0", "text": "Use sbatch.", "url": "u1"}, {"key": "p2#0", "text": "Use squeue.", "url": "u2"}]
@@ -44,6 +45,7 @@ def test_first_run_switches_then_same_commit_skips(tmp_path):
     s = FakeSteps(A, 0.80)
     out = run(c, "docs", "abc", steps=s)
     assert out["result"] == "switched" and s.calls[-1][0] == "switch"
+    assert (tmp_path / "faq" / "docs_updated").exists()      # running chatbots drop their cached answers
     assert run(c, "docs", "abc", steps=FakeSteps(A, 0.80))["result"] == "skipped"
 
 

@@ -11,7 +11,7 @@ search:
                                              #   + "Anything else?", no email help (e.g. "can I book a room?")
   refuse_below: 0.3                          # KSL_REFUSE_BELOW - quick refusal: if the best chunk's reranker score
                                              #   is below this, refuse without the model. null = off. Set it from
-                                             #   python -m ksl_assistant.evaluation.refusal_threshold (see guide)
+                                             #   python -m evaluation.refusal_threshold (see guide)
 
 model:
   backend: vllm                              # KSL_BACKEND  - vllm (a vLLM server; chosen 15 Dec 2026) | hf (4-bit, in this process) | fake

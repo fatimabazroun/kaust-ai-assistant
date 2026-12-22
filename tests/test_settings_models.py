@@ -98,7 +98,7 @@ def test_assistant_builds_the_evaluated_message():
 
 
 def test_quick_refusal_level(monkeypatch):
-    from ksl_assistant.evaluation.refusal_threshold import suggest
+    from evaluation.refusal_threshold import suggest
     s = suggest([0.9, 0.6, 0.2], [0.001, 0.05, 0.3], margin=0.5)
     assert s == {"level": 0.1, "lowest_in_scope": 0.2, "in_scope_refused": 0, "off_topic_caught": 2,
                  "off_topic_total": 3}

@@ -1,0 +1,14 @@
+# The answer model served by KServe (Kubeflow's model serving) instead of vllm.yaml. Needs KServe with its
+# Hugging Face / vLLM runtime on the cluster. The chatbot then uses KSL_VLLM_URL=http://<this service>/openai/v1.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata: {name: qwen-answer-model, namespace: ksl-assistant}
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 2                              # CHANGE ME: GPUs available for answers
+    model:
+      modelFormat: {name: huggingface}
+      args: ["--model_name=qwen3.8-27b", "--model_id=Qwen/Qwen3.8-27B", "--backend=vllm", "--quantization=fp8",
+             "--max-model-len=16384"]
+      resources: {limits: {nvidia.com/gpu: 1}, requests: {cpu: "4", memory: 48Gi}}

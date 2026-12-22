@@ -1,0 +1,31 @@
+# HTTPS for the public name. Streaming needs buffering off; /admin/ only from the KAUST network.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chatbot
+  namespace: ksl-assistant
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  tls: [{hosts: [assistant.hpc.kaust.edu.sa], secretName: chatbot-tls}]    # CHANGE ME
+  rules:
+    - host: assistant.hpc.kaust.edu.sa                                       # CHANGE ME
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: chatbot, port: {number: 8000}}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chatbot-admin
+  namespace: ksl-assistant
+  annotations:
+    nginx.ingress.kubernetes.io/whitelist-source-range: "10.0.0.0/8"        # CHANGE ME: KAUST's address ranges
+spec:
+  tls: [{hosts: [assistant.hpc.kaust.edu.sa], secretName: chatbot-tls}]
+  rules:
+    - host: assistant.hpc.kaust.edu.sa
+      http:
+        paths:
+          - {path: /admin/, pathType: Prefix, backend: {service: {name: chatbot, port: {number: 8000}}}}

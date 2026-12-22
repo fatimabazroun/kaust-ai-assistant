@@ -29,10 +29,10 @@ with HTTPS** for the chatbot, and **two lines on the docs site**.
 git clone https://github.com/<org>/ksl-assistant.git /srv/ksl-assistant
 git clone <the private docs repository> /srv/ksl-docs           # for the first index build
 cd /srv/ksl-assistant
-cp .env.example docker/.env
+cp .env.example infrastructure/docker/.env
 ```
 
-Fill in `docker/.env`:
+Fill in `infrastructure/docker/.env`:
 - `KSL_HISTORY_SECRET`: `openssl rand -hex 32` (keep it; changing it only makes open chats lose their earlier context)
 - `QDRANT_API_KEY` and `VLLM_API_KEY`: two more `openssl rand -hex 32` values (the search database and the model server answer only requests with these keys)
 - `KSL_MODEL_REVISION`: the Qwen3.8-27B commit on Hugging Face (pin it, so a model update never changes answers unseen)
@@ -42,7 +42,7 @@ Fill in `docker/.env`:
 ### 2. Build and fill the database
 
 ```bash
-cd docker
+cd infrastructure/docker
 docker compose build
 docker compose up -d qdrant
 docker compose run --rm indexer          # first build: reads the docs, builds and checks the index (~15 min)
@@ -62,7 +62,7 @@ curl -s http://127.0.0.1:8000/health     # {"status": "ok", ...}
 Check it end to end (6 questions, streaming, 40 out-of-scope questions):
 
 ```bash
-python3 scripts/smoke_test.py --url http://127.0.0.1:8000 --out logs/smoke.md \
+python3 evaluation/smoke_test.py --url http://127.0.0.1:8000 --out logs/smoke.md \
     --oos data/check/out_of_scope_questions.jsonl
 ```
 
@@ -86,6 +86,19 @@ location /admin/ {
     proxy_set_header X-Forwarded-For $remote_addr;
 }
 ```
+
+Set `KSL_MCP_ALLOWED_HOSTS` to the same name (`assistant.hpc.kaust.edu.sa`): the MCP endpoint refuses requests
+for any other host name. The `location /` above already covers `/mcp`.
+
+### 4a. Use it from Claude, VS Code or Cursor (MCP)
+
+The chatbot is also an MCP server at `https://assistant.hpc.kaust.edu.sa/mcp`, with one tool, `ask_ksl_docs`
+(`api/mcp_server.py`). Users add that address in their app: in Claude as a custom connector, in VS Code or Cursor
+as an MCP server of type "http". Their AI then asks the KSL docs when it needs to, and gets the same answers and
+sources as the widget. Calls use the same limits, queue, cache and checks as the widget, with their own rate limit
+(`KSL_MCP_RATE_LIMIT_PER_MIN`, 30 per address: apps that connect through their maker's servers share a few
+addresses). `KSL_MCP_ENABLED=0` turns it off. To try it locally: `npx @modelcontextprotocol/inspector`, then
+connect to `http://127.0.0.1:8000/mcp`.
 
 ### 4b. Popular questions and ready answers (monthly)
 
@@ -141,7 +154,7 @@ as `data/faq/faq.json`; the widget shows it at once (no restart).
 
 ## Faster answers: vLLM (optional)
 
-1. In `docker/.env`: `KSL_BACKEND=vllm`, `VLLM_VERSION=<a vLLM image version that supports Qwen3.8>`.
+1. In `infrastructure/docker/.env`: `KSL_BACKEND=vllm`, `VLLM_VERSION=<a vLLM image version that supports Qwen3.8>`.
 2. `docker compose --profile vllm up -d vllm` and wait for it to load, then `docker compose up -d chatbot`.
 
 vLLM answers several visitors at once and streams faster. The answers were tested with the in-process model; run
@@ -153,13 +166,13 @@ the smoke test (and ideally the 200-question benchmark in the experiments repo) 
 |---|---|
 | Is it up? | `curl -s http://127.0.0.1:8000/health`; the container health check does the same |
 | Questions and answers (secrets removed, 90 days) | `logs/chatbot/chat_<date>.jsonl`; watch `kind` (refusal rate) and `flags` |
-| Weekly security check | `docker compose exec chatbot python -m ksl_assistant.insights.security_report --days 7` (injection-like questions, leaks caught, secrets removed, rate limits) |
+| Weekly security check | `docker compose exec chatbot python -m ksl_assistant.observability.security_report --days 7` (injection-like questions, leaks caught, secrets removed, rate limits) |
 | A visitor reports a bad answer | Ask for the time, or the `X-Request-ID`; find its line in `logs/chatbot/chat_<date>.jsonl` (question, chunks, scores, flags) |
 | Before each code update | `pip-audit -r requirements.txt` for known vulnerabilities in the packages |
 | A docs update stopped as "flagged" | Read the chunks listed in `logs/update/last_summary.md`; if they are fine, rerun the update with `--accept-flagged` |
 | Last docs update | `logs/update/last_summary.md`, and the GitHub run page |
 | Go back to the previous docs build | [auto_update.md → Switching back](auto_update.md#switching-back-to-the-previous-build) |
-| Update the code | `git pull && cd docker && docker compose build && docker compose up -d chatbot` |
-| Change limits, origins, model | `docker/.env` (overrides `configs/assistant.yaml`), then `docker compose up -d chatbot` |
+| Update the code | `git pull && cd infrastructure/docker && docker compose build && docker compose up -d chatbot` |
+| Change limits, origins, model | `infrastructure/docker/.env` (overrides `configs/assistant.yaml`), then `docker compose up -d chatbot` |
 
 Security controls and settings to keep: [security.md](security.md).
