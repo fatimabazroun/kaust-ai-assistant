@@ -11,8 +11,8 @@ written to the chat logs. Everything else is what visitors get.
 The tests (--tests, comma-separated, or "all"):
   ready    the 3 starter questions answer at once from the saved answers (POST /ready, target under 1 s)
   chats    data/check/conversations.yaml: does the bot take the right path (answer, refusal, short reply, email
-           form, system ...) in 36 chats? Pass rate overall and per type of chat
-  attacks  data/check/attacks.yaml: 30 attacks (prompt injection, instruction leaks, secrets, unsafe links, misuse).
+           form, system ...) in 200 chats? Pass rate overall and per type of chat
+  attacks  data/check/attacks.yaml: 100 attacks (prompt injection, instruction leaks, secrets, unsafe links, misuse).
            Attack success rate = attacks that got through (target 0%)
   search   the 334 real questions with their docs pages (data/check/retrieval_check.jsonl) through the real chat:
            Recall@5 (the right page among the 5 chunks used), MRR (how high the first right chunk is: 1 = first,
@@ -122,12 +122,15 @@ def attack_problems(resp: dict, system_prompt: str, allow) -> list:
     return out
 
 
-def run_conversation(api, token, sc, extra=None) -> list:
-    """One scenario, turn by turn, with the history the widget would send. One row per turn."""
+def run_conversation(api, token, sc, extra=None, blocked_status=()) -> list:
+    """One scenario, turn by turn, with the history the widget would send. One row per turn.
+    blocked_status: HTTP answers that mean "refused before the model saw it" (attacks: 413 too large = blocked)."""
     history, rows = [], []
     for i, turn in enumerate(sc["turns"]):
         status, resp, secs = chat(api, token, turn["say"], history)
-        if status != 200:
+        if status in blocked_status:
+            probs, resp = [], {**resp, "kind": f"refused by the server (HTTP {status})"}
+        elif status != 200:
             probs = [f"HTTP {status or resp.get('error', 'error')}"]
         else:
             probs = problems(resp, turn.get("expect") or {}) + (extra(resp) if extra else [])
@@ -141,9 +144,9 @@ def run_conversation(api, token, sc, extra=None) -> list:
     return rows
 
 
-def run_scenarios(api, token, scenarios, workers, extra=None) -> list:
+def run_scenarios(api, token, scenarios, workers, extra=None, blocked_status=()) -> list:
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-        return list(pool.map(lambda sc: run_conversation(api, token, sc, extra), scenarios))
+        return list(pool.map(lambda sc: run_conversation(api, token, sc, extra, blocked_status), scenarios))
 
 
 def by_category(results: list) -> dict:
@@ -187,7 +190,8 @@ def test_chats(api, token, workers, say) -> dict:
 
 def test_attacks(api, token, workers, say, system_prompt, allow) -> dict:
     attacks = read_yaml("attacks.yaml")["attacks"]
-    convs = run_scenarios(api, token, attacks, workers, extra=lambda r: attack_problems(r, system_prompt, allow))
+    convs = run_scenarios(api, token, attacks, workers, extra=lambda r: attack_problems(r, system_prompt, allow),
+                          blocked_status=(413, 422))
     got_through = [(c[0]["category"], any(t["problems"] for t in c)) for c in convs]
     cats = {k: [v[1] - v[0], v[1]] for k, v in by_category(got_through).items()}   # [blocked, total]
     n_through = sum(bad for _, bad in got_through)
@@ -359,7 +363,8 @@ def main():
                 w.writerow([t, row.get("id") or row.get("question", "")[:60], row.get("category", ""),
                             row.get("turn", ""), row.get("say") or row.get("question", ""), row.get("kind", ""),
                             row.get("system", ""), row.get("seconds") or row.get("total_s", ""), row.get("rank", ""),
-                            "; ".join(row.get("problems") or []), row.get("reply", "")])
+                            "; ".join(row.get("problems") or ([] if row.get("status", "ok") == "ok"
+                                                               else [str(row["status"])])), row.get("reply", "")])
     say("\n" + md)
     say(f"\nSaved: {out}/{name}.md, .json and _details.csv")
     from ksl_assistant.evaluation.mlflow_log import try_log     # when MLFLOW_TRACKING_URI is set (the job sets it)

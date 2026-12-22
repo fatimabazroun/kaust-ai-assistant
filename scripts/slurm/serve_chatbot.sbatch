@@ -53,6 +53,8 @@ export KSL_RATE_LIMIT_PER_MIN=${KSL_RATE_LIMIT_PER_MIN:-200}     # a test copy: 
 BACKEND=${BACKEND:-vllm}                                   # the chosen setup; BACKEND=hf = 4-bit model in process
 VLLM_VENV=${VLLM_VENV-/ibex/user/$USER/venvs/vllm-cu12}   # VLLM_VENV= (empty) = use the container instead
 VLLM_SIF=${VLLM_SIF:-/ibex/user/$USER/containers/vllm-openai.sif}
+# The search models share the GPU with vLLM: let PyTorch reuse freed memory in place (less wasted to fragmentation)
+export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
 SEARCH_GPU=${SEARCH_GPU:-0}
 if [ "$SEARCH_GPU" = "1" ]; then
     IFS=',' read -r -a GPU_IDS <<< "${CUDA_VISIBLE_DEVICES:-0,1}"

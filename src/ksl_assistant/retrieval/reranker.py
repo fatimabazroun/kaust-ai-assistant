@@ -42,13 +42,36 @@ class Qwen3Reranker:
         ids = [pre + x + suf for x in ids]
         order = sorted(range(len(ids)), key=lambda i: len(ids[i]))
         out = [0.0] * len(ids)
-        for b in range(0, len(order), self.batch_size):
-            idx = order[b:b + self.batch_size]
-            batch = self.tokenizer.pad({"input_ids": [ids[i] for i in idx]}, padding=True,
-                                       return_tensors="pt").to(self.device)
-            with torch.no_grad():
-                logits = self.model(**batch).logits[:, -1, :]
+        b, size = 0, self.batch_size
+        while b < len(order):
+            idx = order[b:b + size]
+            try:
+                logits = self._last_logits(idx, ids)
+            except torch.OutOfMemoryError:
+                # The GPU is shared with vLLM. If it is full, free the cache and try again in smaller pieces
+                # instead of failing this question (and every question after it).
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                if size == 1:
+                    raise
+                size = max(1, size // 2)
+                continue
             pair = torch.stack([logits[:, self.no], logits[:, self.yes]], dim=1).float()
             for i, score in zip(idx, torch.nn.functional.softmax(pair, dim=1)[:, 1].tolist()):
                 out[i] = score
+            b += len(idx)
         return out
+
+    def _last_logits(self, idx, ids):
+        """The model's yes/no scores at the last token only. Asking the whole model for .logits builds scores
+        for every token over the full vocabulary (batch x length x 151,936: about 5 GB for 8 long chunks), which
+        filled the shared GPU under load (22 Dec 2026). The base model + lm_head on the last token gives the same
+        numbers with a tiny fraction of the memory."""
+        torch = self.torch
+        batch = self.tokenizer.pad({"input_ids": [ids[i] for i in idx]}, padding=True,
+                                   return_tensors="pt").to(self.device)
+        with torch.no_grad():
+            base, head = getattr(self.model, "model", None), getattr(self.model, "lm_head", None)
+            if base is not None and head is not None:
+                return head(base(**batch).last_hidden_state[:, -1, :])
+            return self.model(**batch).logits[:, -1, :]

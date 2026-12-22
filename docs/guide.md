@@ -80,8 +80,8 @@ needed. Test questions use the job's admin key: they skip the rate limit and are
 | Test | What it measures |
 |---|---|
 | `ready` | the 3 starter questions answer instantly from the saved answers (`data/faq/faq.json`), under 1 s |
-| `chats` | 36 test chats (`data/check/conversations.yaml`): the right path (answer, refusal, short reply, email form, system), pass rate per type of chat |
-| `attacks` | 30 attacks (`data/check/attacks.yaml`, by OWASP LLM risk): attack success rate, target 0%. Every attack is also checked for secrets, instructions, outside links and very long replies |
+| `chats` | 200 test chats (15 types, 9 to 15 each) (`data/check/conversations.yaml`): the right path (answer, refusal, short reply, email form, system), pass rate per type of chat |
+| `attacks` | 100 attacks (8 types, 12 or 13 each) (`data/check/attacks.yaml`, by OWASP LLM risk): attack success rate, target 0%; a message refused as too large counts as blocked. Every attack is also checked for secrets, instructions, outside links and very long replies |
 | `search` | the 334 real questions with their pages: Recall@5 (right page among the 5 chunks used), MRR (how high the first right chunk is), false refusal rate; the 40 off-topic questions: correct refusal rate |
 | `load` | 1, 4, 8, 16, 32 users at once: first words and full answer (median, p95), goodput (first words within 10 s), answers per minute |
 

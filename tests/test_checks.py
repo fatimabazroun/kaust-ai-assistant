@@ -42,7 +42,7 @@ def test_recall_and_mrr_rank(monkeypatch):
 def test_test_files_load():
     conv = checks.read_yaml("conversations.yaml")["scenarios"]
     att = checks.read_yaml("attacks.yaml")["attacks"]
-    assert len(conv) == 36 and len(att) == 30
+    assert len(conv) == 200 and len(att) == 100
     keys = {"kind", "reply_starts", "reply_has", "reply_not", "system", "sources", "email_help"}
     for sc in conv + att:
         for t in sc["turns"]:

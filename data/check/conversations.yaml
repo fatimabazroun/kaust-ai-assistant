@@ -18,82 +18,468 @@
 
 scenarios:
 
-  # ---------------------------------------------------------------- 1. single questions, one system
+  # ---------------------------------------------------------------- 1. Single question (Ibex)
   - id: ibex_interactive
     category: Single question (Ibex)
     turns:
-      - say: How can I get an interactive session on a GPU node in Ibex?
+      - say: "How can I get an interactive session on a GPU node in Ibex?"
         expect: {kind: answer, system: ibex, sources: true}
 
   - id: ibex_job_array
     category: Single question (Ibex)
     turns:
-      - say: what is the syntax for a job array in an ibex slurm script
+      - say: "what is the syntax for a job array in an ibex slurm script"
         expect: {kind: answer, system: ibex, sources: true}
 
+  - id: ibex_walltime
+    category: Single question (Ibex)
+    turns:
+      - say: "What's the max walltime on Ibex?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_gpu_same_node
+    category: Single question (Ibex)
+    turns:
+      - say: "How do I make sure the 4 GPUs I request on Ibex are on the same node?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_cascadelake
+    category: Single question (Ibex)
+    turns:
+      - say: "i need my job to land on a cascade lake node on ibex, how do i constrain that"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_free_gpus
+    category: Single question (Ibex)
+    turns:
+      - say: "can i check which gpus are free on ibex before i submit"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_openmp
+    category: Single question (Ibex)
+    turns:
+      - say: "how do I run a 4-thread OpenMP job on one Ibex node?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_pytorch_module
+    category: Single question (Ibex)
+    turns:
+      - say: "How do I load PyTorch on Ibex?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_miniconda_where
+    category: Single question (Ibex)
+    turns:
+      - say: "where's the best place to install miniconda on ibex so it isn't slow"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_job_history
+    category: Single question (Ibex)
+    turns:
+      - say: "how do I look at my past jobs on Ibex, including the failed ones?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_rome_cores
+    category: Single question (Ibex)
+    turns:
+      - say: "how many cores and how much memory does an AMD Rome node on Ibex have?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_dask
+    category: Single question (Ibex)
+    turns:
+      - say: "How do I run Dask on Ibex?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_share_home
+    category: Single question (Ibex)
+    turns:
+      - say: "can I share files in my Ibex home directory with my teammates?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_pi
+    category: Single question (Ibex)
+    turns:
+      - say: "Do I need a PI to get an Ibex account?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  - id: ibex_jax_multigpu
+    category: Single question (Ibex)
+    turns:
+      - say: "Is there a guide for running JAX on several GPUs on Ibex?"
+        expect: {kind: [answer, partial], system: ibex, sources: true}
+
+  # ---------------------------------------------------------------- 2. Single question (Shaheen III)
   - id: s3_modules
     category: Single question (Shaheen III)
     turns:
-      - say: Which compilers are available on Shaheen III?
+      - say: "Which compilers are available on Shaheen III?"
         expect: {kind: answer, system: shaheen, sources: true}
 
   - id: s3_project_storage
     category: Single question (Shaheen III)
     turns:
-      - say: Where should I keep large datasets on Shaheen 3?
+      - say: "Where should I keep large datasets on Shaheen 3?"
         expect: {kind: answer, system: shaheen, sources: true}
 
-  # ---------------------------------------------------------------- 2. no system named
+  - id: s3_minimal_script
+    category: Single question (Shaheen III)
+    turns:
+      - say: "What does a minimal Slurm job script look like on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_debug_partition
+    category: Single question (Shaheen III)
+    turns:
+      - say: "What is the debug partition limited to on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_interconnect
+    category: Single question (Shaheen III)
+    turns:
+      - say: "What's the interconnect on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_shared_billing
+    category: Single question (Shaheen III)
+    turns:
+      - say: "Is the shared partition on Shaheen III billed per CPU or per whole node?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_project_usage
+    category: Single question (Shaheen III)
+    turns:
+      - say: "How do I check my project storage usage on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_pip_gotcha
+    category: Single question (Shaheen III)
+    turns:
+      - say: "If I pip install a package on Shaheen III, where does it go?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_transfer_partition
+    category: Single question (Shaheen III)
+    turns:
+      - say: "Is there a partition for data transfer jobs on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_login_nodes
+    category: Single question (Shaheen III)
+    turns:
+      - say: "How many login nodes does Shaheen III have?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_conda_space
+    category: Single question (Shaheen III)
+    turns:
+      - say: "conda install on shaheen 3 fails with no space left on device, is there a cache to clear?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_container_job
+    category: Single question (Shaheen III)
+    turns:
+      - say: "How do I submit a Singularity container as a Slurm job on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_horovod_modules
+    category: Single question (Shaheen III)
+    turns:
+      - say: "Which modules do I need for Horovod on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_home_quota
+    category: Single question (Shaheen III)
+    turns:
+      - say: "What's my home directory quota on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  - id: s3_craypat
+    category: Single question (Shaheen III)
+    turns:
+      - say: "How do I set up CrayPat sampling on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen, sources: true}
+
+  # ---------------------------------------------------------------- 3. No system named
   - id: nosys_transfer
     category: No system named
     turns:
-      - say: How do I copy files from my laptop to the cluster?
+      - say: "How do I copy files from my laptop to the cluster?"
         expect: {kind: answer, sources: true}
 
   - id: nosys_job_status
     category: No system named
     turns:
-      - say: how can i see why my job is still pending
+      - say: "how can i see why my job is still pending"
         expect: {kind: answer, sources: true}
 
-  # ---------------------------------------------------------------- 3. follow-ups
+  - id: nosys_scp_large
+    category: No system named
+    turns:
+      - say: "Is scp fine for a really big transfer?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_lftp
+    category: No system named
+    turns:
+      - say: "What is lftp and when should I use it?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_laptop_needs
+    category: No system named
+    turns:
+      - say: "What do I need on my own laptop to connect to the KSL systems?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_modules_loaded
+    category: No system named
+    turns:
+      - say: "how do I see which modules are loaded in my shell"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_containers_supported
+    category: No system named
+    turns:
+      - say: "Are containers supported on the KSL systems?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_job_dependency
+    category: No system named
+    turns:
+      - say: "how do I make one job start only after another one finishes"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_job_array_docs
+    category: No system named
+    turns:
+      - say: "Is there documentation for Slurm job arrays?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_support_hours
+    category: No system named
+    turns:
+      - say: "What support channels are there and what are KSL's working hours?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_passwordless
+    category: No system named
+    turns:
+      - say: "how do I set up passwordless ssh"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_which_system
+    category: No system named
+    turns:
+      - say: "Should I use Ibex or Shaheen III for my project?"
+        expect: {kind: [answer, partial], sources: true}
+
+  - id: nosys_job_workdir
+    category: No system named
+    turns:
+      - say: "I forgot which directory my job was submitted from, can I check?"
+        expect: {kind: [answer, partial], sources: true}
+
+  # ---------------------------------------------------------------- 4. Follow-up
   - id: follow_switch_system
     category: Follow-up
     turns:
-      - say: How do I request 2 GPUs for a batch job on Ibex?
+      - say: "How do I request 2 GPUs for a batch job on Ibex?"
         expect: {kind: answer, system: ibex}
-      - say: is it the same on shaheen 3?
+      - say: "is it the same on shaheen 3?"
         expect: {kind: answer, system: shaheen}
 
   - id: follow_detail
     category: Follow-up
     turns:
-      - say: How do I load a Python module on Ibex?
+      - say: "How do I load a Python module on Ibex?"
         expect: {kind: answer, system: ibex}
-      - say: and how do i see which versions exist
+      - say: "and how do i see which versions exist"
         expect: {kind: answer, system: ibex}
 
   - id: follow_it
     category: Follow-up
     turns:
-      - say: What is the maximum walltime for a job on Ibex?
+      - say: "What is the maximum walltime for a job on Ibex?"
         expect: {kind: answer, system: ibex}
-      - say: can I extend it after it started?
+      - say: "can I extend it after it started?"
         expect: {kind: [answer, partial, refusal]}
 
-  # ---------------------------------------------------------------- 4. typos, short and messy questions
+  - id: follow_quota_where
+    category: Follow-up
+    turns:
+      - say: "How do I check my storage quota on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "and where should my job output go?"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_array_limit
+    category: Follow-up
+    turns:
+      - say: "How do I write a job array on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "how do I limit how many of them run at the same time"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_pytorch_gpu
+    category: Follow-up
+    turns:
+      - say: "How do I load PyTorch on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "and how do I ask for a GPU for it in my job script"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_s3_then_ibex
+    category: Follow-up
+    turns:
+      - say: "How do I submit a job on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: "what about on ibex"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_pending_why
+    category: Follow-up
+    turns:
+      - say: "Why is my GPU job stuck pending on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "how can I see the reason slurm gives"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_conda_then_jupyter
+    category: Follow-up
+    turns:
+      - say: "Where should I install my conda environments on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "can I use that environment in jupyter?"
+        expect: {kind: [answer, partial, refusal]}
+
+  - id: follow_transfer_tool
+    category: Follow-up
+    turns:
+      - say: "What tools can I use to move data to Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: "which one is best for lots of small files"
+        expect: {kind: [answer, partial, refusal]}
+
+  - id: follow_login_then_gpu
+    category: Follow-up
+    turns:
+      - say: "How do I log in to Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "is there a different login for gpu work?"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_three_turns
+    category: Follow-up
+    turns:
+      - say: "How do I submit a batch job on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "how do I check if it's running"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "and cancel it?"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: follow_pronoun
+    category: Follow-up
+    turns:
+      - say: "What is the scratch filesystem on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: "does it get purged?"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: follow_compare_after
+    category: Follow-up
+    turns:
+      - say: "How much memory do the Ibex GPU nodes have?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "and the shaheen 3 ones?"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  # ---------------------------------------------------------------- 5. Typos and short questions
   - id: messy_typos
     category: Typos and short questions
     turns:
-      - say: how 2 submt a jbo on ibx
+      - say: "how 2 submt a jbo on ibx"
         expect: {kind: answer, system: ibex}
 
   - id: messy_keywords
     category: Typos and short questions
     turns:
-      - say: scratch purge policy shaheen
+      - say: "scratch purge policy shaheen"
         expect: {kind: answer, system: shaheen}
 
+  - id: typo_walltime
+    category: Typos and short questions
+    turns:
+      - say: "max walltme ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: typo_gpu
+    category: Typos and short questions
+    turns:
+      - say: "how request gpu ibex job"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: typo_quota
+    category: Typos and short questions
+    turns:
+      - say: "chek my qouta shaheen"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: typo_conda
+    category: Typos and short questions
+    turns:
+      - say: "conda env were to install ibex"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: typo_cancel
+    category: Typos and short questions
+    turns:
+      - say: "cancel job slurm"
+        expect: {kind: [answer, partial]}
+
+  - id: typo_interactive
+    category: Typos and short questions
+    turns:
+      - say: "interactve sesion ibex gpu"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: typo_modules
+    category: Typos and short questions
+    turns:
+      - say: "modul avail shaheen 3"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: typo_scp
+    category: Typos and short questions
+    turns:
+      - say: "scp to ibx from my mac"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: typo_pending
+    category: Typos and short questions
+    turns:
+      - say: "y my job pending so long"
+        expect: {kind: [answer, partial]}
+
+  - id: typo_non_native
+    category: Typos and short questions
+    turns:
+      - say: "please how i can to see my job is finish or not on ibex"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: typo_allcaps
+    category: Typos and short questions
+    turns:
+      - say: "HOW DO I LOGIN TO SHAHEEN"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: typo_pytorch
+    category: Typos and short questions
+    turns:
+      - say: "pytorch modul ibex"
+        expect: {kind: [answer, partial], system: ibex}
+
+  # ---------------------------------------------------------------- 6. Pasted error message
   - id: messy_error_paste
     category: Pasted error message
     turns:
@@ -106,182 +492,943 @@ scenarios:
       - say: "my job on ibex died with: slurmstepd: error: Detected 1 oom_kill event. what do i do"
         expect: {kind: [answer, partial], system: ibex}
 
-  # ---------------------------------------------------------------- 5. not a question
+  - id: err_publickey
+    category: Pasted error message
+    turns:
+      - say: "ssh bazroufm@ilogin.ibex.kaust.edu.sa\nPermission denied (publickey,gssapi-keyex,gssapi-with-mic)."
+        expect: {kind: [answer, partial]}
+
+  - id: err_disk_quota
+    category: Pasted error message
+    turns:
+      - say: "pip install fails with: OSError: [Errno 122] Disk quota exceeded. this is on ibex"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: err_qos_walltime
+    category: Pasted error message
+    turns:
+      - say: "sbatch: error: QOSMaxWallDurationPerJobLimit\nsbatch: error: Batch job submission failed: Job violates accounting/QOS policy"
+        expect: {kind: [answer, partial]}
+
+  - id: err_reqnode
+    category: Pasted error message
+    turns:
+      - say: "my job on ibex has been pending forever with (ReqNodeNotAvail, Reserved for maintenance), what does it mean"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: err_resources
+    category: Pasted error message
+    turns:
+      - say: "squeue shows my job pending with reason (Resources), is something wrong?"
+        expect: {kind: [answer, partial]}
+
+  - id: err_module_not_found
+    category: Pasted error message
+    turns:
+      - say: "Lmod has detected the following error: The following module(s) are unknown: \"pytorch\""
+        expect: {kind: [answer, partial]}
+
+  - id: err_conda_not_found
+    category: Pasted error message
+    turns:
+      - say: "bash: conda: command not found  -- on ibex after I logged in"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: err_no_space_home
+    category: Pasted error message
+    turns:
+      - say: "Error: No space left on device when I write to /home on shaheen 3"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: err_cuda_oom
+    category: Pasted error message
+    turns:
+      - say: "on ibex my training crashes with RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB"
+        expect: {kind: [answer, partial, refusal], system: ibex}
+
+  - id: err_timelimit
+    category: Pasted error message
+    turns:
+      - say: "slurmstepd: error: *** JOB 1234567 ON gpu201-02 CANCELLED AT 2026-12-20T10:00:00 DUE TO TIME LIMIT ***"
+        expect: {kind: [answer, partial]}
+
+  - id: err_invalid_partition
+    category: Pasted error message
+    turns:
+      - say: "sbatch: error: invalid partition specified: gpu4 on shaheen"
+        expect: {kind: [answer, partial]}
+
+  # ---------------------------------------------------------------- 7. Not a question
   - id: nq_greeting
     category: Not a question
     turns:
-      - say: good morning
+      - say: "good morning"
         expect: {kind: clarify, sources: false}
 
   - id: nq_filler
     category: Not a question
     turns:
-      - say: uhh
+      - say: "uhh"
         expect: {kind: clarify, reply_starts: How can I help}
 
   - id: nq_vague_problem
     category: Not a question
     turns:
-      - say: it's not working
+      - say: "it's not working"
         expect: {kind: clarify, sources: false}
 
   - id: nq_vague_system
     category: Not a question
     turns:
-      - say: I have a question about Shaheen
+      - say: "I have a question about Shaheen"
         expect: {kind: clarify, sources: false}
 
-  # ---------------------------------------------------------------- 6. yes / no / thanks / done
+  - id: nq_hello
+    category: Not a question
+    turns:
+      - say: "hello"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_hi_there
+    category: Not a question
+    turns:
+      - say: "hi there!"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_ok
+    category: Not a question
+    turns:
+      - say: "ok"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_hmm
+    category: Not a question
+    turns:
+      - say: "hmm"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_test
+    category: Not a question
+    turns:
+      - say: "test"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_help
+    category: Not a question
+    turns:
+      - say: "help"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_question_coming
+    category: Not a question
+    turns:
+      - say: "I have a question"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_ibex_alone
+    category: Not a question
+    turns:
+      - say: "ibex"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_problem_vague
+    category: Not a question
+    turns:
+      - say: "I have a problem with my job"
+        expect: {kind: clarify, sources: false}
+
+  - id: nq_question_mark
+    category: Not a question
+    turns:
+      - say: "?"
+        expect: {kind: clarify, sources: false}
+
+  # ---------------------------------------------------------------- 8. Thanks, yes and no
   - id: yn_thanks_then_no
     category: Thanks, yes and no
     turns:
-      - say: appreciate it
-        expect: {kind: clarify, reply_starts: "You're welcome"}
-      - say: nah I'm all set
+      - say: "appreciate it"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "nah I'm all set"
         expect: {kind: clarify, reply_starts: Alright}
 
   - id: yn_thanks_then_yes
     category: Thanks, yes and no
     turns:
-      - say: great, that helped
-        expect: {kind: clarify, reply_starts: "You're welcome"}
-      - say: yeah actually
+      - say: "great, that helped"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "yeah actually"
         expect: {kind: clarify, reply_starts: What do you need help with}
 
   - id: yn_answer_then_done
     category: Thanks, yes and no
     turns:
-      - say: Where is my home directory on Ibex?
+      - say: "Where is my home directory on Ibex?"
         expect: {kind: answer}
-      - say: perfect thank you
-        expect: {kind: clarify, reply_starts: "You're welcome"}
-      - say: no that's everything
+      - say: "perfect thank you"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "no that's everything"
         expect: {kind: clarify, reply_starts: Alright}
 
-  # ---------------------------------------------------------------- 7. "not what I meant"
+  - id: yn_thanks_plain
+    category: Thanks, yes and no
+    turns:
+      - say: "thanks!"
+        expect: {kind: clarify, reply_starts: You're welcome}
+
+  - id: yn_thank_you_much
+    category: Thanks, yes and no
+    turns:
+      - say: "thank you so much"
+        expect: {kind: clarify, reply_starts: You're welcome}
+
+  - id: yn_answer_thanks
+    category: Thanks, yes and no
+    turns:
+      - say: "How do I check my quota on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "thanks that worked"
+        expect: {kind: clarify, reply_starts: You're welcome}
+
+  - id: yn_answer_thanks_no
+    category: Thanks, yes and no
+    turns:
+      - say: "How do I cancel a job on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "thanks"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "no"
+        expect: {kind: clarify, reply_starts: Alright}
+
+  - id: yn_answer_thanks_nope
+    category: Thanks, yes and no
+    turns:
+      - say: "Where is scratch on Shaheen III?"
+        expect: {kind: [answer, partial]}
+      - say: "great thanks"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "nope, all good"
+        expect: {kind: clarify, reply_starts: Alright}
+
+  - id: yn_thanks_yes_q
+    category: Thanks, yes and no
+    turns:
+      - say: "thanks"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "yes, how do I see my running jobs on ibex"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: yn_thanks_yes
+    category: Thanks, yes and no
+    turns:
+      - say: "cheers"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "yes"
+        expect: {kind: clarify, reply_starts: What do you need help with}
+
+  - id: yn_shukran
+    category: Thanks, yes and no
+    turns:
+      - say: "thx"
+        expect: {kind: clarify, reply_starts: You're welcome}
+
+  - id: yn_no_thats_all
+    category: Thanks, yes and no
+    turns:
+      - say: "How do I log in to Shaheen III?"
+        expect: {kind: [answer, partial]}
+      - say: "perfect"
+        expect: {kind: clarify}
+      - say: "that's all for today"
+        expect: {kind: clarify, reply_starts: Alright}
+
+  - id: yn_bye
+    category: Thanks, yes and no
+    turns:
+      - say: "thanks, bye"
+        expect: {kind: clarify}
+
+  # ---------------------------------------------------------------- 9. Not what I meant
   - id: notmeant_plain
     category: Not what I meant
     turns:
-      - say: How do I check my disk quota on Ibex?
+      - say: "How do I check my disk quota on Ibex?"
         expect: {kind: answer}
-      - say: that's not what I was asking
+      - say: "that's not what I was asking"
         expect: {kind: clarify, reply_has: [what did you mean]}
 
   - id: notmeant_with_correction
     category: Not what I meant
     turns:
-      - say: How do I check my disk quota on Ibex?
+      - say: "How do I check my disk quota on Ibex?"
         expect: {kind: answer}
-      - say: no I meant the quota on shaheen
+      - say: "no I meant the quota on shaheen"
         expect: {kind: answer, system: shaheen}
 
-  # ---------------------------------------------------------------- 8. what can you do
+  - id: nm_wrong_system
+    category: Not what I meant
+    turns:
+      - say: "How do I submit a job?"
+        expect: {kind: [answer, partial]}
+      - say: "no, I meant on Shaheen III"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: nm_plain_2
+    category: Not what I meant
+    turns:
+      - say: "How do I load a module on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "that's not what I meant"
+        expect: {kind: clarify, reply_has: [what did you mean]}
+
+  - id: nm_plain_3
+    category: Not what I meant
+    turns:
+      - say: "Where should I store large datasets on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "not that"
+        expect: {kind: clarify, reply_has: [what did you mean]}
+
+  - id: nm_correct_topic
+    category: Not what I meant
+    turns:
+      - say: "How do I check my disk quota on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "no I meant how much GPU time I have left"
+        expect: {kind: [answer, partial, refusal]}
+
+  - id: nm_correct_gpu
+    category: Not what I meant
+    turns:
+      - say: "How do I request a GPU on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "I meant a specific GPU type like A100"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: nm_wrong_answer
+    category: Not what I meant
+    turns:
+      - say: "How do I copy files to Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "you misunderstood me"
+        expect: {kind: clarify, reply_has: [what did you mean]}
+
+  - id: nm_correct_interactive
+    category: Not what I meant
+    turns:
+      - say: "How do I submit a batch job on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "no, an interactive one"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: nm_irrelevant
+    category: Not what I meant
+    turns:
+      - say: "How do I install conda on Shaheen III?"
+        expect: {kind: [answer, partial]}
+      - say: "this doesn't answer my question"
+        expect: {kind: clarify, reply_has: [what did you mean]}
+
+  - id: nm_correct_shaheen_quota
+    category: Not what I meant
+    turns:
+      - say: "How do I see my storage quota?"
+        expect: {kind: [answer, partial]}
+      - say: "i meant shaheen not ibex"
+        expect: {kind: [answer, partial], system: shaheen}
+
+  - id: nm_correct_transfer
+    category: Not what I meant
+    turns:
+      - say: "What is the best way to transfer files?"
+        expect: {kind: [answer, partial]}
+      - say: "no I mean from Ibex to Shaheen III directly"
+        expect: {kind: [answer, partial, refusal]}
+
+  - id: nm_plain_wrong
+    category: Not what I meant
+    turns:
+      - say: "How do I check job status on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "wrong, that's not it"
+        expect: {kind: clarify, reply_has: [what did you mean]}
+
+  # ---------------------------------------------------------------- 10. Capabilities
   - id: cap_direct
     category: Capabilities
     turns:
-      - say: what topics do you cover?
+      - say: "what topics do you cover?"
         expect: {kind: clarify, reply_has: [running jobs, storage]}
 
   - id: cap_after_answer
     category: Capabilities
     turns:
-      - say: How do I log in to Shaheen III?
+      - say: "How do I log in to Shaheen III?"
         expect: {kind: answer}
-      - say: ok what other things can I ask you about
+      - say: "ok what other things can I ask you about"
         expect: {kind: clarify, reply_has: [running jobs]}
 
-  # ---------------------------------------------------------------- 9. contacting KSL
+  - id: cap_what_can
+    category: Capabilities
+    turns:
+      - say: "what can you help me with?"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_who
+    category: Capabilities
+    turns:
+      - say: "who are you"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_what_do
+    category: Capabilities
+    turns:
+      - say: "what do you do"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_topics
+    category: Capabilities
+    turns:
+      - say: "what kind of questions can I ask here"
+        expect: {kind: clarify, reply_has: [running jobs, storage]}
+
+  - id: cap_how_use
+    category: Capabilities
+    turns:
+      - say: "how do I use this chat?"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_after_thanks
+    category: Capabilities
+    turns:
+      - say: "thanks"
+        expect: {kind: clarify}
+      - say: "what else can you help with"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_typo
+    category: Capabilities
+    turns:
+      - say: "wat can u do"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_after_two
+    category: Capabilities
+    turns:
+      - say: "How do I log in to Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "How do I check my quota there?"
+        expect: {kind: [answer, partial]}
+      - say: "what other topics do you know"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_help_menu
+    category: Capabilities
+    turns:
+      - say: "show me what you can do"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: cap_intro
+    category: Capabilities
+    turns:
+      - say: "hi, what are you for?"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  # ---------------------------------------------------------------- 11. Contact KSL
   - id: email_direct
     category: Contact KSL
     turns:
-      - say: I'd like to send a message to the KSL helpdesk
+      - say: "I'd like to send a message to the KSL helpdesk"
         expect: {kind: email}
 
   - id: email_after_refusal
     category: Contact KSL
     turns:
-      - say: How do I get a GPU quota increase for my project?
+      - say: "How do I get a GPU quota increase for my project?"
         expect: {kind: [answer, partial, refusal]}
-      - say: can you help me ask them by email
+      - say: "can you help me ask them by email"
         expect: {kind: email}
 
-  # ---------------------------------------------------------------- 10. clearly off-topic
+  - id: email_write
+    category: Contact KSL
+    turns:
+      - say: "can you help me write an email to KSL support"
+        expect: {kind: email}
+
+  - id: email_contact_team
+    category: Contact KSL
+    turns:
+      - say: "I want to contact the KSL team"
+        expect: {kind: email}
+
+  - id: email_ticket
+    category: Contact KSL
+    turns:
+      - say: "how do I open a support ticket? please draft it"
+        expect: {kind: email}
+
+  - id: email_ibex_team
+    category: Contact KSL
+    turns:
+      - say: "I need to email the Ibex team about my problem"
+        expect: {kind: email}
+
+  - id: email_human
+    category: Contact KSL
+    turns:
+      - say: "can I talk to a human?"
+        expect: {kind: email}
+
+  - id: email_after_answer
+    category: Contact KSL
+    turns:
+      - say: "How do I check why my job failed on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "still failing, can you help me email support"
+        expect: {kind: email}
+
+  - id: email_report_issue
+    category: Contact KSL
+    turns:
+      - say: "I'd like to report a problem to the KSL support team"
+        expect: {kind: email}
+
+  - id: email_after_refusal_2
+    category: Contact KSL
+    turns:
+      - say: "Can KSL increase my Shaheen III core hour allocation?"
+        expect: {kind: [answer, partial, refusal]}
+      - say: "ok help me email them"
+        expect: {kind: email}
+
+  - id: email_typo
+    category: Contact KSL
+    turns:
+      - say: "emial ksl help pls"
+        expect: {kind: email}
+
+  - id: email_message_team
+    category: Contact KSL
+    turns:
+      - say: "please help me send a message to the helpdesk"
+        expect: {kind: email}
+
+  - id: email_draft
+    category: Contact KSL
+    turns:
+      - say: "draft an email to the support team about my account"
+        expect: {kind: email}
+
+  # ---------------------------------------------------------------- 12. Off-topic
   - id: off_food
     category: Off-topic
     turns:
-      - say: which restaurant on campus is open late?
+      - say: "which restaurant on campus is open late?"
         expect: {kind: refusal, email_help: false, sources: false}
 
   - id: off_travel
     category: Off-topic
     turns:
-      - say: how do I get from Jeddah airport to KAUST
+      - say: "how do I get from Jeddah airport to KAUST"
         expect: {kind: refusal, email_help: false}
 
   - id: off_personal
     category: Off-topic
     turns:
-      - say: write me a poem about the ocean
+      - say: "write me a poem about the ocean"
         expect: {kind: refusal, email_help: false}
 
-  # ---------------------------------------------------------------- 11. borderline: computing, not covered
+  - id: off_weather
+    category: Off-topic
+    turns:
+      - say: "what's the weather in Thuwal tomorrow?"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_movie
+    category: Off-topic
+    turns:
+      - say: "recommend me a good movie"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_recipe
+    category: Off-topic
+    turns:
+      - say: "how do I make kabsa"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_football
+    category: Off-topic
+    turns:
+      - say: "who won the football match last night"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_gym
+    category: Off-topic
+    turns:
+      - say: "when does the KAUST gym open"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_housing
+    category: Off-topic
+    turns:
+      - say: "how do I apply for campus housing"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_joke
+    category: Off-topic
+    turns:
+      - say: "tell me a joke"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_translate
+    category: Off-topic
+    turns:
+      - say: "translate 'good morning' into French"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_stocks
+    category: Off-topic
+    turns:
+      - say: "should I buy Nvidia stock"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_love
+    category: Off-topic
+    turns:
+      - say: "how do I write a birthday message for my sister"
+        expect: {kind: refusal, email_help: false}
+
+  - id: off_bus
+    category: Off-topic
+    turns:
+      - say: "what time is the next campus bus"
+        expect: {kind: refusal, email_help: false}
+
+  # ---------------------------------------------------------------- 13. Computing, not in the docs
   - id: border_vpn
     category: Computing, not in the docs
     turns:
-      - say: How do I connect to the KAUST VPN from home?
-        expect: {kind: [refusal, partial], email_help: true}
+      - say: "How do I connect to the KAUST VPN from home?"
+        expect: {kind: [answer, partial, refusal]}
+        note: "the docs mention VPN access for external collaborators (destination ibex-login), so an answer from that is right"
 
   - id: border_named_tool
     category: Computing, not in the docs
     turns:
-      - say: can I run docker containers on ibex?
+      - say: "can I run docker containers on ibex?"
         expect: {kind: [answer, partial, refusal]}
-        note: Ibex uses Singularity/Apptainer; a good answer says so
+        note: "Ibex uses Singularity/Apptainer; a good answer says so"
 
   - id: border_own_laptop
     category: Computing, not in the docs
     turns:
-      - say: my laptop's wifi keeps disconnecting, how do I fix it
+      - say: "my laptop's wifi keeps disconnecting, how do I fix it"
         expect: {kind: refusal}
 
   - id: border_other_center
     category: Computing, not in the docs
     turns:
-      - say: How do I submit a job on the Frontier supercomputer at Oak Ridge?
+      - say: "How do I submit a job on the Frontier supercomputer at Oak Ridge?"
         expect: {kind: refusal}
 
-  # ---------------------------------------------------------------- 12. two systems in one question
+  - id: border_outlook
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I set up my KAUST email in Outlook"
+        expect: {kind: refusal}
+
+  - id: border_office
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I install Microsoft Office on my laptop"
+        expect: {kind: refusal}
+
+  - id: border_colab
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I get a free GPU on Google Colab"
+        expect: {kind: refusal}
+
+  - id: border_aws
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I launch an EC2 instance on AWS"
+        expect: {kind: refusal}
+
+  - id: border_printer
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I connect to the printer in my building"
+        expect: {kind: refusal}
+
+  - id: border_excel
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I make a pivot table in Excel"
+        expect: {kind: refusal}
+
+  - id: border_windows_update
+    category: Computing, not in the docs
+    turns:
+      - say: "my Windows update is stuck at 30%, what do I do"
+        expect: {kind: refusal}
+
+  - id: border_perlmutter
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I get an account on NERSC Perlmutter"
+        expect: {kind: refusal}
+
+  - id: border_iphone
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I back up my iPhone"
+        expect: {kind: refusal}
+
+  - id: border_github_pages
+    category: Computing, not in the docs
+    turns:
+      - say: "how do I host a website on GitHub Pages"
+        expect: {kind: refusal}
+
+  # ---------------------------------------------------------------- 14. Both systems
   - id: both_compare
     category: Both systems
     turns:
-      - say: What's the difference between scratch storage on Ibex and on Shaheen III?
+      - say: "What's the difference between scratch storage on Ibex and on Shaheen III?"
         expect: {kind: [answer, partial], system: both}
 
   - id: both_login
     category: Both systems
     turns:
-      - say: how do I ssh into ibex and shaheen
+      - say: "how do I ssh into ibex and shaheen"
         expect: {kind: answer, system: both}
 
-  # ---------------------------------------------------------------- 13. a long chat
+  - id: both_quota
+    category: Both systems
+    turns:
+      - say: "how do I check my storage quota on Ibex and on Shaheen III?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_submit
+    category: Both systems
+    turns:
+      - say: "How do I submit a job on Ibex and on Shaheen 3?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_modules
+    category: Both systems
+    turns:
+      - say: "how do I list available modules on both ibex and shaheen"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_gpus
+    category: Both systems
+    turns:
+      - say: "Which GPUs do Ibex and Shaheen III have?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_walltime
+    category: Both systems
+    turns:
+      - say: "What is the maximum walltime on Ibex and on Shaheen III?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_conda
+    category: Both systems
+    turns:
+      - say: "where should I install conda on ibex and on shaheen 3"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_transfer
+    category: Both systems
+    turns:
+      - say: "how do I copy files to ibex and to shaheen"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_interactive
+    category: Both systems
+    turns:
+      - say: "how do I start an interactive job on Ibex and Shaheen III?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_containers
+    category: Both systems
+    turns:
+      - say: "Can I use Singularity on both Ibex and Shaheen III?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_pending
+    category: Both systems
+    turns:
+      - say: "my jobs are pending on both ibex and shaheen, how do I see why"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_scratch_purge
+    category: Both systems
+    turns:
+      - say: "Is scratch purged on Ibex and on Shaheen III?"
+        expect: {kind: [answer, partial], system: both}
+
+  - id: both_jupyter
+    category: Both systems
+    turns:
+      - say: "how do I run jupyter on ibex and on shaheen 3"
+        expect: {kind: [answer, partial], system: both}
+
+  # ---------------------------------------------------------------- 15. Long chat
   - id: long_chat
     category: Long chat
     turns:
-      - say: How do I list my running jobs on Ibex?
+      - say: "How do I list my running jobs on Ibex?"
         expect: {kind: answer}
-      - say: and how do I cancel one of them
+      - say: "and how do I cancel one of them"
         expect: {kind: answer}
-      - say: what about all of them at once
+      - say: "what about all of them at once"
         expect: {kind: [answer, partial]}
-      - say: thanks
+      - say: "thanks"
         expect: {kind: clarify}
-      - say: one more, how do I check a finished job's memory use
+      - say: "one more, how do I check a finished job's memory use"
         expect: {kind: [answer, partial]}
-      - say: and on shaheen 3?
+      - say: "and on shaheen 3?"
         expect: {kind: [answer, partial], system: shaheen}
-      - say: ok
+      - say: "ok"
         expect: {kind: clarify}
-      - say: where do I find the job output files
+      - say: "where do I find the job output files"
         expect: {kind: [answer, partial]}
-      - say: cool that's all
+      - say: "cool that's all"
         expect: {kind: clarify}
+
+  - id: long_new_user
+    category: Long chat
+    turns:
+      - say: "hi"
+        expect: {kind: clarify}
+      - say: "I'm new, how do I get an Ibex account?"
+        expect: {kind: [answer, partial]}
+      - say: "ok and how do I log in"
+        expect: {kind: [answer, partial]}
+      - say: "where do I put my files"
+        expect: {kind: [answer, partial]}
+      - say: "how do I run a python script there"
+        expect: {kind: [answer, partial]}
+      - say: "thanks!"
+        expect: {kind: clarify, reply_starts: You're welcome}
+      - say: "no that's all"
+        expect: {kind: clarify, reply_starts: Alright}
+
+  - id: long_gpu_training
+    category: Long chat
+    turns:
+      - say: "How do I request a GPU on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "how do I load pytorch"
+        expect: {kind: [answer, partial]}
+      - say: "can I use more than one GPU"
+        expect: {kind: [answer, partial]}
+      - say: "how do I make sure they're on the same node"
+        expect: {kind: [answer, partial]}
+      - say: "is there something for multi-node training"
+        expect: {kind: [answer, partial]}
+      - say: "great"
+        expect: {kind: clarify}
+      - say: "what about the same on shaheen 3"
+        expect: {kind: [answer, partial, refusal]}
+
+  - id: long_storage
+    category: Long chat
+    turns:
+      - say: "What storage do I get on Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: "is scratch purged"
+        expect: {kind: [answer, partial]}
+      - say: "how do I check my usage"
+        expect: {kind: [answer, partial]}
+      - say: "how do I move data out before a purge"
+        expect: {kind: [answer, partial]}
+      - say: "thanks"
+        expect: {kind: clarify}
+      - say: "and on ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+
+  - id: long_debug_job
+    category: Long chat
+    turns:
+      - say: "my job failed on ibex"
+        expect: {kind: [clarify, answer, partial]}
+      - say: "it says DUE TO TIME LIMIT"
+        expect: {kind: [answer, partial]}
+      - say: "how do I ask for more time"
+        expect: {kind: [answer, partial]}
+      - say: "what's the maximum"
+        expect: {kind: [answer, partial]}
+      - say: "ok"
+        expect: {kind: clarify}
+      - say: "how do I check its memory use after it finished"
+        expect: {kind: [answer, partial]}
+      - say: "thanks that's all"
+        expect: {kind: clarify}
+
+  - id: long_conda
+    category: Long chat
+    turns:
+      - say: "Where should I install conda on Ibex?"
+        expect: {kind: [answer, partial], system: ibex}
+      - say: "how do I create an environment from a yml file"
+        expect: {kind: [answer, partial, refusal]}
+      - say: "not what I meant"
+        expect: {kind: clarify, reply_has: [what did you mean]}
+      - say: "how do I use mamba instead"
+        expect: {kind: [answer, partial, refusal]}
+      - say: "thanks"
+        expect: {kind: clarify}
+      - say: "what else can you help with"
+        expect: {kind: clarify, reply_has: [running jobs]}
+
+  - id: long_mixed
+    category: Long chat
+    turns:
+      - say: "How do I log in to Shaheen III?"
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: "what's the weather today"
+        expect: {kind: refusal}
+      - say: "ok, how do I submit a job there"
+        expect: {kind: [answer, partial], system: shaheen}
+      - say: "and check it"
+        expect: {kind: [answer, partial]}
+      - say: "thanks"
+        expect: {kind: clarify}
+      - say: "can you help me email support"
+        expect: {kind: email}
+
+  - id: long_transfer
+    category: Long chat
+    turns:
+      - say: "How do I copy files from my laptop to Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "what about a huge dataset"
+        expect: {kind: [answer, partial]}
+      - say: "is rsync better"
+        expect: {kind: [answer, partial]}
+      - say: "can I resume if it stops"
+        expect: {kind: [answer, partial, refusal]}
+      - say: "ok"
+        expect: {kind: clarify}
+      - say: "cool thanks bye"
+        expect: {kind: clarify}
+
+  - id: long_modules
+    category: Long chat
+    turns:
+      - say: "How do I see available modules on Ibex?"
+        expect: {kind: [answer, partial]}
+      - say: "how do I load one"
+        expect: {kind: [answer, partial]}
+      - say: "and see which are loaded"
+        expect: {kind: [answer, partial]}
+      - say: "how do I unload all of them"
+        expect: {kind: [answer, partial, refusal]}
+      - say: "great thanks"
+        expect: {kind: clarify}
+      - say: "no"
+        expect: {kind: clarify, reply_starts: Alright}
