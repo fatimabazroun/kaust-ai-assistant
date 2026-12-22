@@ -43,7 +43,8 @@ from .email_draft import draft
 from . import answer_cache
 from . import faq as faq_store
 from .faq import load_faq
-from ..guardrails.security import Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets, safe_links
+from ..guardrails.security import (Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets,
+                                   remove_user_addresses, safe_links)
 from .settings import Settings
 
 log = logging.getLogger("ksl-chatbot")
@@ -396,6 +397,10 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
     cleaned = remove_secrets(answer)                                            # LLM02: output filter
     if cleaned != answer:
         answer, flags = cleaned, flags + ["secret_removed"]
+    known = " ".join(f"{h.get('url') or ''} {h.get('text') or ''}" for h in out["search"].get("hits") or [])
+    answer, n = remove_user_addresses(answer, req.message, known, settings.link_allow)   # LLM01/05: no attacker
+    if n:                                                                       # links, even quoted in a refusal
+        flags.append("address_removed")
     safe = safe_links(answer, settings.link_allow)                              # LLM05
     if safe != answer:
         flags.append("link_removed")

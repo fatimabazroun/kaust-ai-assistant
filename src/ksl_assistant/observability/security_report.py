@@ -24,7 +24,7 @@ import os
 import statistics
 from pathlib import Path
 
-FLAGS = ["injection_like", "prompt_leak", "secret_removed", "link_removed"]
+FLAGS = ["injection_like", "prompt_leak", "secret_removed", "address_removed", "link_removed"]
 EVENTS = ["rate_limited", "queue_full", "too_large"]
 
 

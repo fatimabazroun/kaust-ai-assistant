@@ -43,6 +43,6 @@ service:
     - How do I submit a job on Shaheen III?
     - Where should I install my conda environments?
   # KSL_ADMIN_TOKEN (environment only, never in this file): turns on /admin/faq and the monthly build
-  link_allow: kaust.edu.sa,github.com/kaust-rccl   # KSL_LINK_ALLOW - the only links kept clickable
+  link_allow: kaust.edu.sa,github.com/kaust-rccl,app.slack.com/client/T5CEBNQBA   # KSL_LINK_ALLOW - the only links kept clickable (+ the KSL Slack workspace)
   trust_proxy: false                         # KSL_TRUST_PROXY - read X-Forwarded-For (only behind our own proxy)
   # KSL_HISTORY_SECRET (environment only, never in a file): the key that signs replies. Set it in production.

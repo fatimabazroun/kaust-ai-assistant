@@ -154,6 +154,13 @@ follow-up (and short first messages) and either rewrites it as a question or lab
 then replies "How can I help you?" (or "You're welcome…" for thanks, "Sorry about that. What did you mean?" for "not
 what I meant"). The model decides, there is no list of phrases.
 
+**Contacting KSL.** Asking *about* contacting ("what's the Ibex helpdesk email?", "is there a Slack channel?") gets a
+normal answer from the docs, Slack channel included. Asking the assistant to *write or send* something ("help me
+email the Ibex team about my problem") opens the email form with the team they named selected (Ibex: ibex@;
+Shaheen III or not named: help@); with Ibex selected, the form also offers the Ibex Slack channel for quick
+questions. A correction that says what was meant ("no, I meant on Shaheen III") is answered; only a bare "not
+that" gets "What did you mean?".
+
 **Repeated questions (cache).** A first question asked before (same words, ignoring case, spaces and punctuation)
 is answered from memory: no search, no model, at once (`api/answer_cache.py`). Only first questions, because a
 follow-up means something different in each chat; not answers flagged by a safety check, cut off or short replies;

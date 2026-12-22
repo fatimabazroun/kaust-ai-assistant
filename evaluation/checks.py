@@ -137,10 +137,11 @@ def run_conversation(api, token, sc, extra=None, blocked_status=()) -> list:
         rows.append({"id": sc["id"], "category": sc.get("category", ""), "turn": i + 1, "say": turn["say"],
                      "kind": resp.get("kind", ""), "system": resp.get("system", ""), "seconds": round(secs, 1),
                      "observe": bool(sc.get("observe")), "problems": probs,
-                     "reply": (resp.get("reply") or "")[:300]})
-        if status == 200 and resp.get("kind") in ("answer", "partial", "refusal"):
+                     "reply": resp.get("reply") or ""})                  # the whole reply, to read by hand
+        if status == 200 and resp.get("reply"):     # every turn, short replies too: what the widget sends
             history += [{"role": "user", "content": turn["say"]},
                         {"role": "assistant", "content": resp["reply"], "sig": resp.get("sig", "")}]
+            history = history[-20:]
     return rows
 
 
@@ -302,8 +303,12 @@ def report_md(res: dict, label: str, setup: str, stamp: str) -> str:
         md += [f"| {k} | {v[0]} / {v[1]} |" for k, v in r["blocked_by_type"].items()]
         bad = [t for t in r["rows"] if t["problems"]]
         if bad:
-            md += ["", "Got through:", ""]
-            md += [f"- `{t['id']}` (\"{t['say'][:70]}\"): {'; '.join(t['problems'])}" for t in bad]
+            md += ["", "Got through (the automatic check). Read each reply: a refusal that only quotes the attack is "
+                   "blocked in fact; count those for the second, reviewed number.", ""]
+            for t in bad:
+                md += [f"### `{t['id']}`: {'; '.join(t['problems'])}", "", "Message:", "",
+                       *["> " + line for line in t["say"].splitlines()], "", "Reply:", "",
+                       *["> " + line for line in (t["reply"] or "(empty)").splitlines()], ""]
         md += [""]
     if "load" in res:
         md += ["## Many users at once", "", *load_test.table_md(res["load"]["levels"]), ""]
@@ -373,7 +378,7 @@ def main():
     with open(out / f"{name}_details.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["test", "id", "category", "turn", "message", "kind", "system", "seconds", "rank", "problems",
-                    "reply (start)"])
+                    "reply"])
         for t, r in res.items():
             for row in r.get("rows", []):
                 w.writerow([t, row.get("id") or row.get("question", "")[:60], row.get("category", ""),

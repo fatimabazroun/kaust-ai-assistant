@@ -74,6 +74,13 @@ def sources(answer: str) -> list:
     return []
 
 
+def _named_system(text: str) -> str:
+    """Which system a message names: Ibex (the Ibex team, ibex@), Shaheen III (help@), both, or general."""
+    t = (text or "").lower()
+    ibex, shaheen = bool(re.search(r"\bibex\b", t)), bool(re.search(r"\bshaheen", t))
+    return "both" if ibex and shaheen else "Ibex" if ibex else "Shaheen III" if shaheen else "general"
+
+
 def helpdesk_line(system: str) -> str:
     """Shown by the widget when the visitor keeps asking about the same topic, with a button that opens the
     email form (Ibex questions go to the Ibex team, everything else to the KSL support team)."""
@@ -118,9 +125,9 @@ def finish(answer: str, first_reply: bool, chunk_systems=(), question: str = "",
     if intent == "offtopic":            # clearly unrelated (the model said so before any search): the short refusal
         return {"reply": FAR_OFF_REPLY + "\n\n" + MORE_HELP, "model_answer": REFUSAL, "kind": "refusal",
                 "system": "general", "sources": [], "email_tips": [], "followup": ""}
-    if intent == "email":               # "draft an email to KSL": the widget opens the email form under the reply
-        return {"reply": answer, "model_answer": answer, "kind": "email", "system": "general", "sources": [],
-                "email_tips": [], "followup": ""}
+    if intent == "email":               # "draft an email to KSL": the widget opens the email form under the reply,
+        return {"reply": answer, "model_answer": answer, "kind": "email",   # with the team they named selected
+                "system": _named_system(question), "sources": [], "email_tips": [], "followup": ""}
     if intent:
         return {"reply": answer, "model_answer": answer, "kind": "clarify", "system": "general", "sources": [],
                 "email_tips": [], "followup": ""}

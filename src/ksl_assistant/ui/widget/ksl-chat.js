@@ -40,7 +40,9 @@
   ];
 
   // ---------- links: only KSL/KAUST pages and the KSL GitHub are clickable (the server filters too) ----------
-  var LINK_ALLOW = ["kaust.edu.sa", "github.com/kaust-rccl"];
+  var LINK_ALLOW = ["kaust.edu.sa", "github.com/kaust-rccl", "app.slack.com/client/T5CEBNQBA"];
+  // The Ibex Slack channel, as the KSL docs give it (Contact us): for quick questions, next to the email form
+  var IBEX_SLACK = "https://app.slack.com/client/T5CEBNQBA/C5CEBNS0Y";
   function linkAllowed(url) {
     var u;
     try { u = new URL(url); } catch (e) { return false; }
@@ -281,6 +283,7 @@
     ".draft-btn{margin-top:10px;border:1px solid var(--accent);background:none;color:var(--accent-text);",
     "  border-radius:12px;padding:7px 12px;cursor:pointer;font-size:13px;display:inline-flex;align-items:center;gap:6px}",
     ".draft-btn svg{width:15px;height:15px;flex:none}",
+    ".form .slack{margin:2px 0 6px;font-size:12.5px;opacity:.85}",
     ".ico-inline{display:inline-flex;vertical-align:-3px}.ico-inline svg{width:15px;height:15px}",
     ".form{display:flex;flex-direction:column;gap:6px;margin-top:8px}",
     ".form label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}",
@@ -708,6 +711,7 @@
         f.innerHTML =
           '<label>What do you need help with?<textarea name="problem" rows="2" maxlength="1000"></textarea></label>' +
           '<label>System<select name="system"><option value="">Not sure</option><option>Ibex</option><option>Shaheen III</option></select></label>' +
+          '<p class="slack" hidden>Quick question? Ask on the <a href="' + IBEX_SLACK + '" target="_blank" rel="noopener noreferrer">Ibex Slack channel</a>.</p>' +
           '<label>Partition or filesystem<input name="where" maxlength="200"></label>' +
           '<label>Job ID<input name="job_id" maxlength="50"></label>' +
           '<label>Exact error message<textarea name="error" rows="2" maxlength="2000"></textarea></label>' +
@@ -722,7 +726,11 @@
         if (prefill && prefill.problem) problem.value = String(prefill.problem).slice(0, 1000);
         else if (!opened && asked.length) problem.value = asked[asked.length - 1].content.slice(0, 1000);
         else problem.placeholder = "Describe what you need help with";
-        if (prefill && prefill.system) f.querySelector("[name=system]").value = prefill.system;
+        var sys = f.querySelector("[name=system]"), slack = f.querySelector(".slack");
+        if (prefill && prefill.system) sys.value = prefill.system;
+        function showSlack() { slack.hidden = sys.value !== "Ibex"; }   // Ibex users can also ask on Slack
+        sys.addEventListener("change", showSlack);
+        showSlack();
         problem.addEventListener("input", function () { var e = f.querySelector(".err"); if (e) e.remove(); });
         scroll();
         f.querySelector(".go").addEventListener("click", function () {
@@ -731,7 +739,7 @@
             problem.focus();
             return;
           }
-          var body = { history: opened && !prefill ? [] : realQuestions() };
+          var body = { history: opened && !(prefill && prefill.problem) ? [] : realQuestions() };
           f.querySelectorAll("input,select,textarea").forEach(function (el) { body[el.name] = el.value; });
           fetch(api + "/email-draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -752,7 +760,8 @@
     // ----- asking: stream the answer, fall back to one reply -----
     function finishAnswer(bubble, text, j) {
       showReply(bubble, j.reply, j.sources);
-      if (j.kind === "email") emailForm(bubble, true);      // "draft an email to KSL": the form, open at once
+      if (j.kind === "email")                               // "draft an email to KSL": the form, open at once,
+        emailForm(bubble, true, { system: j.system === "Ibex" || j.system === "Shaheen III" ? j.system : "" });
       else if (j.email_tips && j.email_tips.length) emailForm(bubble);
       if (j.request_id) feedbackRow(bubble, j.request_id);
       // "Still stuck?" only when the visitor keeps asking about the same topic: this answer's top docs pages

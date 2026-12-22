@@ -74,7 +74,8 @@ class Settings:
         "How do I log in to Ibex?", "How do I submit a job on Shaheen III?",
         "Where should I install my conda environments?"])
     admin_token: str = ""              # KSL_ADMIN_TOKEN: the review page and the monthly build; empty = turned off
-    link_allow: list = field(default_factory=lambda: ["kaust.edu.sa", "github.com/kaust-rccl"])
+    link_allow: list = field(default_factory=lambda: ["kaust.edu.sa", "github.com/kaust-rccl",
+                                                      "app.slack.com/client/T5CEBNQBA"])
     trust_proxy: bool = False
     history_secret: str = ""
 
@@ -129,7 +130,7 @@ class Settings:
             starter_questions=_list(pick("KSL_STARTER_QUESTIONS", v, "starter_questions", "|".join(
                 cls.__dataclass_fields__["starter_questions"].default_factory())), sep="|"),
             admin_token=env("KSL_ADMIN_TOKEN", ""),
-            link_allow=_list(pick("KSL_LINK_ALLOW", v, "link_allow", "kaust.edu.sa,github.com/kaust-rccl")),
+            link_allow=_list(pick("KSL_LINK_ALLOW", v, "link_allow", "kaust.edu.sa,github.com/kaust-rccl,app.slack.com/client/T5CEBNQBA")),
             trust_proxy=str(pick("KSL_TRUST_PROXY", v, "trust_proxy", False)).lower() in ("1", "true", "yes"),
             history_secret=env("KSL_HISTORY_SECRET", ""),
         )
