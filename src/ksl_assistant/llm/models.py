@@ -144,6 +144,10 @@ class FakeModel:
 
     def generate(self, messages: list, max_new_tokens: int = None) -> dict:
         last = messages[-1]["content"]
+        if messages[0]["content"].startswith("A user wrote to the KSL"):   # the contact check (graph.py)
+            low = last.lower()
+            label = "WRITE" if any(w in low for w in ("write", "draft", "send", "talk")) else "INFO"
+            return {"text": label, "truncated": False, "ms": 0, **_fake_tokens(messages, label)}
         if last.startswith("Rewrite"):            # the follow-up rewrite step
             conv = last.split("Conversation:", 1)[-1].rsplit("Last message:", 1)[0].lower()
             msg = last.rsplit("Last message:", 1)[-1].strip()

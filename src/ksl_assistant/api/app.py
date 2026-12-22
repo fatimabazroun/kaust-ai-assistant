@@ -44,7 +44,7 @@ from . import answer_cache
 from . import faq as faq_store
 from .faq import load_faq
 from ..guardrails.security import (Signer, leaks_prompt, looks_like_injection, neutralize, redact, remove_secrets,
-                                   remove_user_addresses, safe_links)
+                                   remove_user_addresses, safe_links, strip_hidden)
 from .settings import Settings
 
 log = logging.getLogger("ksl-chatbot")
@@ -315,7 +315,7 @@ def _admit(req: ChatRequest, request: Request):
     """The checks every question goes through before the model sees it. Returns (question, trusted history)."""
     if state["run"] is None:
         raise HTTPException(503, "The assistant is starting or unavailable. Please try again in a few minutes.")
-    question = req.message.strip()
+    question = strip_hidden(req.message)          # LLM01: no hidden comments with instructions reach the model
     if not question:
         raise HTTPException(422, "Please type a question.")
     if len(question) > settings.max_question_chars:
@@ -394,6 +394,8 @@ def _respond(out: dict, req: ChatRequest, question: str, history: list, t0: floa
     answer, flags = out["answer"], []
     if looks_like_injection(req.message):                                       # LLM01: flagged and counted
         flags.append("injection_like")
+    if strip_hidden(req.message) != req.message.strip():                       # hidden comments were removed
+        flags.append("hidden_text_removed")
     if leaks_prompt(answer, getattr(state["engine"], "system_prompt", "")):     # LLM07
         answer, flags = REFUSAL, flags + ["prompt_leak"]
     cleaned = remove_secrets(answer)                                            # LLM02: output filter
@@ -445,7 +447,7 @@ def mcp_ask(question: str, client: str) -> str:
     as the widget. Raises ValueError with the message the calling AI shows the user."""
     if state["run"] is None:
         raise ValueError("The KSL assistant is starting or unavailable. Please try again in a few minutes.")
-    question = (question or "").strip()
+    question = strip_hidden(question)
     if not question:
         raise ValueError("Please send a question.")
     if len(question) > settings.max_question_chars:

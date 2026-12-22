@@ -75,6 +75,9 @@ FAKE_HITS = {
     "slurm": {"key": "soft_env/job_schd/slurm/commands#cancel", "system": "Ibex", "page_title": "Common Slurm commands",
               "sections": ["Common commands › Cancelling a job"], "text": "scancel <job_id> cancels a job.",
               "url": "https://docs.hpc.kaust.edu.sa/soft_env/job_schd/slurm/commands.html"},
+    "contact": {"key": "contact_us#contact-us", "system": "", "page_title": "Contact us",
+                "sections": ["Contact us"], "text": "Ibex: ibex@hpc.kaust.edu.sa. Shaheen III: help@hpc.kaust.edu.sa.",
+                "url": "https://docs.hpc.kaust.edu.sa/contact_us.html#contact-us"},
 }
 
 
@@ -94,6 +97,8 @@ class FakeAssistant:
         q = question.lower()
         if "pizza" in q or "weather" in q or "bike" in q:
             hits = []
+        elif "helpdesk" in q or "support team" in q or "contact" in q:
+            hits = [FAKE_HITS["contact"]]
         elif "miniconda" in q and "ibex" not in q and "shaheen" not in q:
             hits = [FAKE_HITS["ibex_fs"], FAKE_HITS["s3_conda"]]
         elif "shaheen" in q:

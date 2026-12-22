@@ -129,3 +129,16 @@ def test_the_app_starts_without_the_mcp_package(monkeypatch):
     with TestClient(api.app) as c:
         assert c.get("/health").json()["status"] == "ok"
         assert c.post("/mcp", json={}).status_code in (404, 405)     # /mcp is simply off
+
+
+def test_contact_questions_get_the_form_or_the_answer():
+    """On KSL's Contact us page: 'send a message for me' opens the email form, 'what is the address' answers."""
+    from ksl_assistant.rag import graph
+    from ksl_assistant.rag.assistant import FakeAssistant
+    run = graph.build_graph(FakeAssistant())
+    out = run("please help me send a message to the Ibex support team", [])
+    assert out.get("intent") == "email"
+    done = [v for k, v in run.stream("please help me send a message to the Ibex support team", []) if k == "done"][0]
+    assert done.get("intent") == "email"
+    info = run("what is the helpdesk contact address for Ibex?", [])
+    assert info.get("intent") != "email" and info["answer"]
