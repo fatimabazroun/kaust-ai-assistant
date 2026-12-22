@@ -122,14 +122,16 @@ def _start_mcp() -> bool:
     once per instance). False when it is off or the mcp package is missing."""
     if not settings.mcp_enabled:
         return False
-    try:
-        from .mcp_server import build
-    except ImportError:
-        log.warning("KSL_MCP_ENABLED but the mcp package is not installed (pip install 'mcp>=2.3'): /mcp is off")
-        return False
+    from .mcp_server import build
     for r in _mcp["routes"]:
         app.router.routes.remove(r)
-    _mcp["server"], _mcp["routes"] = build(lambda q, who: mcp_ask(q, who), settings.mcp_allowed_hosts)
+    _mcp["server"], _mcp["routes"] = None, []
+    try:                                         # the mcp package is optional: without it, the chatbot still runs
+        _mcp["server"], _mcp["routes"] = build(lambda q, who: mcp_ask(q, who), settings.mcp_allowed_hosts)
+    except ImportError as e:
+        log.warning("MCP is off: the mcp package is missing or too old (%s). Install it with: pip install "
+                    "'mcp>=2.3'", e)
+        return False
     app.router.routes.extend(_mcp["routes"])
     return True
 

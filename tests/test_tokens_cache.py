@@ -111,3 +111,21 @@ def test_repeated_first_question_is_answered_from_the_cache():
             assert "event: done" in body and "event: delta" not in body and calls["n"] == 1
         finally:
             api.state["run"] = real
+
+
+def test_the_app_starts_without_the_mcp_package(monkeypatch):
+    import builtins
+
+    from fastapi.testclient import TestClient
+
+    from ksl_assistant.api import app as api
+    real_import = builtins.__import__
+
+    def no_mcp(name, *a, **k):
+        if name == "mcp" or name.startswith("mcp."):
+            raise ModuleNotFoundError("No module named 'mcp'")
+        return real_import(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", no_mcp)
+    with TestClient(api.app) as c:
+        assert c.get("/health").json()["status"] == "ok"
+        assert c.post("/mcp", json={}).status_code in (404, 405)     # /mcp is simply off
