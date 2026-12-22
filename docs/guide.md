@@ -92,7 +92,7 @@ users at once, so MLflow draws the speed graph. No mlflow in the venv: a note, t
 `python -m evaluation.mlflow_log checks <results .json>` or `... benchmark results/benchmark/<run>`.
 Only numbers and test files go there, never visitors' chats (tracing the live chats is a recommendation for later).
 
-`TESTS=chats,attacks` runs only those; `TESTS=load` (or the older `LOADTEST=1`) only the load test. Answer quality
+`TESTS=chats+attacks` runs only those (join with `+`: `sbatch --export` splits its settings at commas); `TESTS=load` (or the older `LOADTEST=1`) only the load test. Answer quality
 (correctness, faithfulness, answer relevancy, context precision) needs the judge models: `infrastructure/slurm/benchmark.sbatch`.
 
 **Load test on its own.** `python -m evaluation.load_test --api http://<node>:<port>` (with

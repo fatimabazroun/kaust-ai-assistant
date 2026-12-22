@@ -1,6 +1,6 @@
 """One test run of the running chatbot: the numbers for the report, in one results file.
 
-    python -m evaluation.checks --api http://<node>:<port> --tests ready,chats,attacks,search,load
+    python -m evaluation.checks --api http://<node>:<port> --tests ready+chats+attacks+search+load
 
 Or unattended, inside the chatbot job (no laptop needed):
     sbatch --time=03:00:00 --export=ALL,TESTS=all infrastructure/slurm/serve_chatbot.sbatch
@@ -8,7 +8,7 @@ Or unattended, inside the chatbot job (no laptop needed):
 Needs the running chatbot and its KSL_ADMIN_TOKEN (the job sets it): test questions skip the rate limit and are not
 written to the chat logs. Everything else is what visitors get.
 
-The tests (--tests, comma-separated, or "all"):
+The tests (--tests, joined with + (or commas outside sbatch), or "all"):
   ready    the 3 starter questions answer at once from the saved answers (POST /ready, target under 1 s)
   chats    data/check/conversations.yaml: does the bot take the right path (answer, refusal, short reply, email
            form, system ...) in 200 chats? Pass rate overall and per type of chat
@@ -318,7 +318,7 @@ def report_md(res: dict, label: str, setup: str, stamp: str) -> str:
 def main():
     ap = argparse.ArgumentParser(description="All tests of the running chatbot, one results file.")
     ap.add_argument("--api", required=True, help="the chatbot, e.g. http://127.0.0.1:36023")
-    ap.add_argument("--tests", default="all", help=f"comma-separated: {','.join(ALL_TESTS)} (default all)")
+    ap.add_argument("--tests", default="all", help=f"joined with + or ,: {'+'.join(ALL_TESTS)} (default all)")
     ap.add_argument("--workers", type=int, default=4, help="chats sent at once (chats, attacks, search)")
     ap.add_argument("--search-limit", type=int, default=0, help="only the first N real questions (0 = all 334)")
     ap.add_argument("--users", default="1,4,8,16,32", help="load test: users at once")
@@ -330,7 +330,8 @@ def main():
     token = os.environ.get("KSL_ADMIN_TOKEN", "")
     if not token:
         raise SystemExit("Set KSL_ADMIN_TOKEN to the admin key from the chatbot job's log.")
-    tests = ALL_TESTS if args.tests.strip() == "all" else [t.strip() for t in args.tests.split(",") if t.strip()]
+    # "chats+attacks" as well as "chats,attacks": sbatch --export splits its settings at commas
+    tests = ALL_TESTS if args.tests.strip() == "all" else [t for t in re.split(r"[,+ ]+", args.tests) if t]
     unknown = set(tests) - set(ALL_TESTS)
     if unknown:
         raise SystemExit(f"Unknown tests: {', '.join(sorted(unknown))} (choose from {', '.join(ALL_TESTS)})")
@@ -361,7 +362,7 @@ def main():
             elif t == "search":
                 res[t] = test_search(args.api, token, args.workers, args.search_limit, say)
             elif t == "load":
-                levels = [int(x) for x in args.users.split(",") if x.strip()]
+                levels = [int(x) for x in re.split(r"[,+ ]+", args.users) if x.strip()]
                 res[t] = test_load(args.api, token, levels, args.per_user, say)
         except Exception as e:                           # noqa: BLE001 - one broken test must not lose the others
             say(f"  FAILED: {type(e).__name__}: {e}")

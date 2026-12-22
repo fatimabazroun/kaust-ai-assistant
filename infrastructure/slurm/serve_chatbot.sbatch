@@ -8,9 +8,10 @@
 #     SMOKE=1        run the test questions (6 + streaming + 40 out-of-scope) once it is up: logs/smoke-<job>.md
 #     CALIBRATE=1    first measure the quick-refusal level (334 real + 40 off-topic questions, search only, ~10 min)
 #     TESTS=all      run the tests on itself once it is up, save results/checks_<label>_<time>.md/.json, then end
-#                    (no laptop needed). Or a list: TESTS=ready,chats,attacks,search,load (evaluation/checks.py).
+#                    (no laptop needed). Or a list joined with +: TESTS=chats+attacks (not commas: sbatch
+#                    --export splits at commas). Tests: ready, chats, attacks, search, load (evaluation/checks.py).
 #                    TESTS_LABEL=name for the results file (default: 1gpu / 2gpu, -cudagraphs),
-#                    LOADTEST_USERS=1,4,8,16,32 (default). LOADTEST=1 is the same as TESTS=load
+#                    LOADTEST_USERS=1+4+8+16+32 (default). LOADTEST=1 is the same as TESTS=load
 #     SEARCH_GPU=1   two GPUs: vLLM alone on the first, the search (embedder + reranker) on the second.
 #                    Submit with --gpus=2 (and VLLM_GPU_UTIL defaults to 0.90, as vLLM has its GPU to itself)
 #     VLLM_EAGER=0   CUDA graphs instead of eager mode (faster writing); VLLM_EXTRA="..." adds vLLM flags
