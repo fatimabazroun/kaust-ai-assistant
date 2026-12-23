@@ -1,6 +1,6 @@
-# KSL Assistant
+# KSL Assistant (Exa)
 
-A chat assistant for the KAUST Supercomputing Lab documentation (https://docs.hpc.kaust.edu.sa). It answers
+Exa is a chat assistant for the KAUST Supercomputing Lab documentation (https://docs.hpc.kaust.edu.sa). It answers
 questions about Ibex and Shaheen III from the docs only, shows its sources, and points to the right helpdesk when the
 docs don't cover something. It runs as a small web service with a chat widget that sits on the docs site.
 

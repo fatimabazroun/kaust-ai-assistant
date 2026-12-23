@@ -41,7 +41,7 @@ def draft(history: list, details: dict) -> dict:
     if lines[-1] == "":
         lines.pop()
     if questions:
-        lines += ["", "Earlier in my chat with the KSL Documentation Assistant I asked:"]
+        lines += ["", "Earlier in my chat with Exa, the KSL assistant, I asked:"]
         lines += [f"- {_short(q, 200)}" for q in questions[-3:]]
     if (details.get("job_id") or "").strip():
         lines += ["", "My jobscript is attached."]          # only when it is about a job

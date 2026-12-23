@@ -1,5 +1,5 @@
 /*
- * BoopFace avatar for the KSL chat widget: skin 915 ("Metal · Teal"), flat view.
+ * BoopFace avatar for the KSL chat widget (Exa): skin 1920 ("Oscilloscope · Grid Blue"), flat view.
  * BoopFace v0.10.2, MIT licence, copied into widget/vendor/boopface/ so it loads from our own server (no CDN).
  *
  * The widget waits for KSLBoopFace.ready, then calls KSLBoopFace.create(element, sizePx) and avatar.setState(state).
@@ -17,7 +17,8 @@
  */
 (function () {
   "use strict";
-  var SKIN = "915";
+  var SKIN = "1920";
+  var EYES = "";                   // the skin's own glowing eyes (it keeps them; an eye-color would be ignored)
   // States BoopFace's connectAgent knows (it rejects the whole list if one name is unknown) ...
   var ACTIONS = { thinking: "waiting-cross", replying: "speaking", done: "affirm", refused: "refuse", error: "failure" };
   // ... and the widget's own states, played directly on the face.
@@ -35,6 +36,7 @@
     var face = document.createElement("boop-face");
     face.setAttribute("size", String(size));
     face.setAttribute("skin", SKIN);
+    if (EYES) face.setAttribute("eye-color", EYES);
     face.setAttribute("wake-on", "interaction");
     el.textContent = "";
     el.appendChild(face);
@@ -58,5 +60,5 @@
     };
   }
 
-  window.KSLBoopFace = { ready: ready, create: create };
+  window.KSLBoopFace = { ready: ready, create: create, skin: SKIN, eyes: EYES };
 })();

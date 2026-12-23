@@ -202,16 +202,24 @@ The chatbot always searches `ksl_docs`, so it uses the new docs at once, without
 Two script lines on the docs site load it from the chatbot's own server (`/widget/`). Everything is drawn inside a
 shadow root, so the docs site's styles and the widget's never affect each other.
 
-- **Avatar:** BoopFace, skin 915 (Metal · Teal), MIT licence, copied into the repo (no outside CDN). It sits beside
+- **Name and look:** the assistant is called **Exa**. Navy header with a faint grid, Exa's face, the name and
+  "KAUST Supercomputing Lab"; dark slate panels with a light blue accent (white panels with a deeper blue in light
+  mode). The chat opens with "Hi, I'm Exa, the KAUST Supercomputing Lab assistant. How can I help you today?"
+- **Avatar:** BoopFace, skin 1920 (Oscilloscope · Grid Blue), MIT licence, copied into the repo (no
+  outside CDN). It is in the header and sits beside
   the answer being written: it *thinks* while the docs are searched, *speaks* while the answer streams, nods when
   done, shows *refuse* for questions the docs don't cover. Earlier replies keep a still face. The chat button's
   face does the same, and the KAUST colour line under the header glows, and pulses while the assistant works.
-- **Teaser:** "Any questions? Ask me." a few seconds after a page opens; once per visit; not on phones.
+- **Teaser:** "Hi, I'm Exa. Ask me anything." a few seconds after a page opens; once per visit; not on phones.
 - **Tabs: Chat and Popular.** Chat opens with "New here?" (3 starter questions), "See what others asked this month"
   (when KSL has approved a list) and "Email the KSL team". Popular lists the month's most asked questions (up to 8,
   approved by KSL, see below); before the first approved list it says so and offers the starter questions. Clicking a
-  question switches to Chat and asks it.
-- **Answers:** stream in as plain text, then are replaced by the checked, formatted reply: code blocks with Copy,
+  question switches to Chat and asks it. Popular ends with "Draft an email", which opens the email form in Chat.
+- **Email form:** starts with "Send to": Ibex team (ibex@hpc.kaust.edu.sa, with the Ibex Slack channel for quick
+  questions), Shaheen III team or General KSL support (both help@hpc.kaust.edu.sa). Exa picks the team from the
+  question; the user can change it, and the address shows under the choice.
+- **Answers:** stream in as plain text, then are replaced by the checked, formatted reply: code blocks with a copy
+  button (shell commands get a `$` in front, which is not copied),
   source cards (page title, section, Ibex / Shaheen III label), the helpdesk line.
 - **Quiet chats:** after 2 minutes "Are you still there?"; after 5 more the chat ends. Closing the chat ends it too.
 - **Look:** the docs site's own theme colours and font (pydata-sphinx-theme: dark background `#14181e`, teal

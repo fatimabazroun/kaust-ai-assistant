@@ -1,5 +1,5 @@
 /*
- * KSL Documentation Assistant – chat widget for docs.hpc.kaust.edu.sa
+ * Exa, the KSL Documentation Assistant – chat widget for docs.hpc.kaust.edu.sa
  *
  * The docs site adds two lines (see README):
  *   <script src="https://<chatbot-host>/widget/boopface-adapter.js" defer></script>
@@ -7,14 +7,18 @@
  *   <script>window.addEventListener("load", () => KSLChat.init({ apiUrl: "https://<chatbot-host>" }));</script>
  *
  * What it does:
- *   - The avatar (BoopFace, skin 915 Metal Teal) sits at the bottom right. A few seconds after the page opens a small
- *     teaser says "Any questions? Ask me." (once per visit; not on phones).
+ *   - The avatar (BoopFace, skin 1920 Oscilloscope Grid Blue) sits at the bottom right. A few seconds after the
+ *     page opens a small teaser says "Hi, I'm Exa. Ask me anything." (once per visit; not on phones).
+ *   - The panel: a navy header with the avatar and the name, the KAUST colour line (it glows while Exa answers),
+ *     the Chat and Popular tabs, and the message box.
  *   - A new chat shows "Popular this month" (the list KSL approved, GET /faq) or, without one, starter questions.
  *     Clicking one asks it.
  *   - Questions go to POST /chat/stream: the avatar thinks while the docs are searched, then talks while the answer
  *     appears word by word (shown as plain text). The finished answer from the server, checked for safety, then
  *     replaces it with formatting, source cards and the helpdesk line. If streaming is not possible, POST /chat.
- *   - Partial answers and refusals get a "Draft an email to the helpdesk" button (POST /email-draft, mailto:).
+ *   - Partial answers and refusals get a "Draft an email to the helpdesk" button (POST /email-draft, mailto:); the
+ *     Popular tab has "Draft an email" too. The form starts with "Send to": the Ibex team, the Shaheen III team or
+ *     general KSL support, each shown with its address.
  *   - After 2 quiet minutes it asks "Are you still there?"; after 5 more it ends the chat. Closing the chat (X) also
  *     ends it: the conversation is deleted from the browser. While open, it survives moving between docs pages
  *     (sessionStorage, this tab only).
@@ -32,7 +36,9 @@
   var STORE_KEY = "ksl-chat-history";
   var THEME_KEY = "ksl-chat-theme";
   var TEASER_KEY = "ksl-chat-teaser-off";
-  var NAME = "KSL Assistant";
+  var NAME = "Exa";
+  var SUBTITLE = "KAUST Supercomputing Lab";
+  var WELCOME = "Hi, I'm Exa, the KAUST Supercomputing Lab assistant. How can I help you today?";
   var DEFAULT_SUGGESTIONS = [                         // "New here?": first steps
     "How do I log in to Ibex?",
     "How do I submit a job on Shaheen III?",
@@ -71,6 +77,29 @@
     s = s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return "<code>" + esc(codes[+i]) + "</code>"; });
     return s;
   }
+  // Shell commands get a "$ " prompt in front of each command line (CSS draws it, so Copy takes only the commands).
+  // Jobscripts (#!/bin/bash, #SBATCH), program code and output stay as they are.
+  var SHELL_LANGS = ["bash", "sh", "shell", "console", "zsh"];
+  function isShell(lines, lang) {
+    lang = (lang || "").toLowerCase();
+    var real = lines.filter(function (l) { return l.trim(); });
+    if (!real.length || real.some(function (l) { return /^\s*#(!|SBATCH)/.test(l); })) return false;
+    if (SHELL_LANGS.indexOf(lang) >= 0) return true;
+    if (lang) return false;
+    // no language given: short blocks whose lines start like commands (scancel 123, module load x, ./run.sh)
+    return real.length <= 6 && real.every(function (l, i) {
+      if (i > 0 && /\\\s*$/.test(real[i - 1])) return true;               // continues the line before
+      return /^(?:#\s|\.?\/|[a-z][\w.+-]*(?:\s|$))/.test(l) && !/^[a-z][\w.-]*\s*[:=]/.test(l);
+    });
+  }
+  function codeHtml(lines, lang) {
+    if (!isShell(lines, lang)) return esc(lines.join("\n"));
+    return lines.map(function (l, i) {
+      var cont = i > 0 && /\\\s*$/.test(lines[i - 1]);
+      if (!l.trim() || cont || /^\s*(#|\$|>)/.test(l)) return esc(l);
+      return '<span class="cmd">' + esc(l) + "</span>";
+    }).join("\n");
+  }
   function render(md) {
     var out = [], lines = md.replace(/\r/g, "").split("\n"), i = 0, list = null, para = [];
     function flushPara() { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } }
@@ -82,8 +111,8 @@
         flushPara(); flushList();
         var code = []; i++;
         while (i < lines.length && !/^\s*```/.test(lines[i])) { code.push(lines[i]); i++; }
-        out.push('<div class="code"><button class="copy" type="button">Copy</button><pre><code>' +
-                 esc(code.join("\n")) + "</code></pre></div>");
+        out.push('<div class="code"><button class="copy" type="button" aria-label="Copy" title="Copy">' + ICON.copy +
+                 "</button><pre><code>" + codeHtml(code, fence[1]) + "</code></pre></div>");
         i++; continue;
       }
       // "On Ibex:" / "On Shaheen III:" on its own line: a system tag heading (answers that cover both systems)
@@ -138,9 +167,9 @@
     // A simple teal face until BoopFace has loaded (or if it cannot load).
     el.innerHTML =
       '<svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">' +
-      '<circle cx="32" cy="6" r="4" fill="#76bab7"/>' +
-      '<rect x="6" y="12" width="52" height="46" rx="18" fill="#3d8986" stroke="#76bab7" stroke-width="3"/>' +
-      '<circle cx="24" cy="35" r="6" fill="#f2fbfa"/><circle cx="40" cy="35" r="6" fill="#f2fbfa"/></svg>';
+      '<circle cx="32" cy="6" r="4" fill="#5b6773"/>' +
+      '<rect x="6" y="12" width="52" height="46" rx="18" fill="#1a1e22" stroke="#4a5560" stroke-width="3"/>' +
+      '<ellipse cx="24" cy="35" rx="6" ry="7" fill="#8fd4f5"/><ellipse cx="40" cy="35" rx="6" ry="7" fill="#8fd4f5"/></svg>';
     return { setState: function (state) { el.setAttribute("data-state", state); } };
   }
   function makeAvatar(el, size) {
@@ -159,29 +188,31 @@
   }
 
   // ---------- design: change the look here. ----------
-  // Colours of the docs site's theme (pydata-sphinx-theme 0.25: background, surfaces, text, borders, primary teal),
-  // so the widget looks like part of docs.hpc.kaust.edu.sa in both modes; plus the KAUST logo colours (the thin
-  // line under the header: teal #00a6aa, lime #cdce00, gold #f0b500, orange #f18f00, warm grey #80715d).
+  // Exa's look: a navy header with a faint grid (the same in both modes), dark slate panels with a light blue accent
+  // in dark mode, white panels with a deeper blue in light mode, and the KAUST logo colours in the thin line under
+  // the header (teal #00a6aa, lime #cdce00, gold #f0b500, orange #f18f00, warm grey #80715d).
   var CSS = [
     ":host{all:initial}",
-    ".root{--gold:#f0b500;--radius:20px;--panel-w:392px;--panel-h:620px;",
+    ".root{--gold:#f0b500;--radius:24px;--panel-w:400px;--panel-h:640px;",
     "  --font:-apple-system,BlinkMacSystemFont,'Segoe UI Variable Text','Segoe UI','Inter','Noto Sans','Roboto',",
     "  'Liberation Sans',sans-serif;--mono:ui-monospace,'Cascadia Code','Source Code Pro',Menlo,Consolas,monospace}",
-    ".root[data-theme=dark]{--bg:#14181e;--surface:#222832;--surface-2:#29313d;--text:#ced6dd;--muted:#9ca4af;",
-    "  --border:#29313d;--border-strong:#48566b;--accent:#3fb1c5;--on-accent:#14181e;--accent-text:#3fb1c5;",
-    "  --accent-bg:#042c33;--label:#9ca4af;--inline-code:#f3c7ee;--code-bg:#222832;--code-text:#ced6dd;",
-    "  --shadow:0 12px 40px rgba(0,0,0,.5)}",
-    ".root[data-theme=light]{--bg:#ffffff;--surface:#f3f4f5;--surface-2:#e9ebee;--text:#222832;--muted:#48566b;",
-    "  --border:#d1d5da;--border-strong:#a8b0ba;--accent:#0a7d91;--on-accent:#ffffff;--accent-text:#0a7d91;",
-    "  --accent-bg:#d0ecf1;--label:#48566b;--inline-code:#912583;--code-bg:#f3f4f5;--code-text:#222832;",
-    "  --shadow:0 12px 40px rgba(0,0,0,.14)}",
+    ".root[data-theme=dark]{--bg:#151b24;--surface:#222a36;--surface-2:#2a3341;--text:#e6edf3;--muted:#9aa6b4;",
+    "  --border:#2a3341;--border-strong:#3a4656;--accent:#8fd4f5;--on-accent:#0c1a26;--accent-text:#8fd4f5;",
+    "  --accent-bg:#13324a;--label:#9aa6b4;--inline-code:#f3c7ee;--code-bg:#0e141c;--code-text:#e6edf3;",
+    "  --user-bg:#a9ddf6;--user-text:#0c1a26;--card-bg:#0e141c;--input-border:rgba(143,212,245,.45);",
+    "  --shadow:0 16px 48px rgba(0,0,0,.55)}",
+    ".root[data-theme=light]{--bg:#ffffff;--surface:#eef2f6;--surface-2:#e3e9ef;--text:#1b2430;--muted:#5a6676;",
+    "  --border:#dbe1e8;--border-strong:#b4bec9;--accent:#0a6fa3;--on-accent:#ffffff;--accent-text:#0a6fa3;",
+    "  --accent-bg:#dcf0fb;--label:#5a6676;--inline-code:#912583;--code-bg:#f4f6f9;--code-text:#1b2430;",
+    "  --user-bg:#cfeaf9;--user-text:#0c2233;--card-bg:#f7f9fb;--input-border:rgba(10,111,163,.4);",
+    "  --shadow:0 16px 48px rgba(0,0,0,.16)}",
     "*{box-sizing:border-box;font-family:var(--font)}",
     "button{font:inherit}",
     ".launcher{position:fixed;right:20px;bottom:20px;width:64px;height:64px;border:none;background:none;padding:0;",
     "  cursor:pointer;z-index:2147483000;border-radius:20px}",
     ".launcher:focus-visible,.icon:focus-visible,.starter:focus-visible,.send:focus-visible,.card:focus-visible",
     "  {outline:3px solid var(--accent);outline-offset:2px}",
-    ".teaser{position:fixed;right:96px;bottom:34px;max-width:220px;background:var(--bg);color:var(--text);",
+    ".teaser{position:fixed;right:96px;bottom:34px;max-width:280px;white-space:nowrap;background:var(--bg);color:var(--text);",
     "  border:1px solid var(--border);border-radius:18px 18px 4px 18px;padding:10px 30px 10px 14px;font-size:14px;",
     "  line-height:1.4;box-shadow:var(--shadow);z-index:2147483000;cursor:pointer;opacity:0;transform:translateY(6px);",
     "  transition:opacity .25s,transform .25s;pointer-events:none}",
@@ -195,9 +226,16 @@
     "  opacity:0;transform:translateY(12px) scale(.98);transform-origin:bottom right;visibility:hidden;",
     "  transition:opacity .2s,transform .2s,visibility 0s .2s}",
     ".panel.open{opacity:1;transform:none;visibility:visible;transition:opacity .2s,transform .2s}",
-    ".head{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 18px}",
-    ".head .title{font-weight:600;font-size:15px}.head .sub{font-size:12px;color:var(--muted)}",
-    ".head .actions{margin-left:auto;display:flex;gap:2px}",
+    // the header: navy with a faint grid, in both modes
+    ".head{display:flex;align-items:center;gap:14px;padding:18px 14px 18px 18px;color:#ffffff;",
+    "  background-color:#142a42;background-image:linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px),",
+    "  linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px),linear-gradient(135deg,#1f3d5c,#10233a);",
+    "  background-size:24px 24px,24px 24px,auto}",
+    ".head .hface{width:56px;height:56px;flex:none}",
+    ".head .title{font-weight:700;font-size:24px;line-height:1.15;letter-spacing:-.01em}",
+    ".head .sub{font-size:13px;color:#c5d3e1;margin-top:2px}",
+    ".head .actions{margin-left:auto;display:flex;gap:4px;align-self:flex-start}",
+    ".head .icon{color:#e6eef6}.head .icon:hover{background:rgba(255,255,255,.12);color:#ffffff}",
     ".icon{border:none;background:none;cursor:pointer;color:var(--muted);width:32px;height:32px;border-radius:10px;",
     "  display:flex;align-items:center;justify-content:center}",
     ".icon:hover{background:var(--surface);color:var(--text)}",
@@ -212,20 +250,20 @@
     ".root.busy .strip i:nth-child(4){animation-delay:.45s}.root.busy .strip i:nth-child(5){animation-delay:.6s}",
     "@keyframes glow{0%,100%{opacity:.75;box-shadow:0 0 4px 0 currentColor,0 2px 10px 0 currentColor}",
     "  50%{opacity:1;box-shadow:0 0 10px 1px currentColor,0 3px 26px 3px currentColor}}",
-    ".msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}",
-    ".tabs{display:flex;gap:18px;padding:0 18px;border-bottom:1px solid var(--border);flex:none}",
+    ".msgs{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:12px}",
+    ".tabs{display:flex;gap:28px;padding:0 20px;border-bottom:1px solid var(--border);flex:none}",
     ".tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);font:inherit;",
-    "  font-size:13.5px;padding:10px 0 8px;cursor:pointer;margin-bottom:-1px}",
+    "  font-size:15px;padding:13px 0 11px;cursor:pointer;margin-bottom:-1px}",
     ".tab:hover{color:var(--text)}.tab.on{color:var(--accent-text);border-bottom-color:var(--accent);font-weight:600}",
     ".pop{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}",
     ".pop[hidden],.msgs[hidden]{display:none}",
     ".pop .empty{color:var(--muted);font-size:13.5px;line-height:1.5;margin:2px 2px 6px}",
     ".row{display:flex}.row.user{justify-content:flex-end}",
-    ".bubble{max-width:84%;padding:10px 13px;border-radius:18px;line-height:1.5;overflow-wrap:anywhere}",
-    ".user .bubble{background:var(--accent);color:var(--on-accent);border-bottom-right-radius:6px}",
-    ".bot .bubble{background:var(--surface);border-bottom-left-radius:6px}",
-    ".row.bot{gap:8px;align-items:flex-end}",
-    ".row.bot .who{width:34px;height:34px;flex:none}",
+    ".bubble{max-width:84%;padding:11px 15px;border-radius:20px;line-height:1.55;overflow-wrap:anywhere}",
+    ".user .bubble{background:var(--user-bg);color:var(--user-text);border-bottom-right-radius:8px}",
+    ".bot .bubble{background:var(--surface);border-bottom-left-radius:8px}",
+    ".row.bot{gap:10px;align-items:flex-start}",
+    ".row.bot .who{width:34px;height:34px;flex:none;margin-top:2px}",
     ".row.bot .who.still:empty{visibility:hidden}",
     ".bubble.streaming{white-space:pre-wrap}",
     ".bubble p{margin:0 0 8px}.bubble p:last-child{margin-bottom:0}",
@@ -233,12 +271,17 @@
     ".bubble a{color:var(--accent-text)}",
     ".bubble code{color:var(--inline-code);border-radius:5px;padding:1px 4px;font-family:var(--mono);font-size:12.5px}",
     ".code{position:relative;margin:8px 0}",
-    ".code pre{background:var(--code-bg);color:var(--code-text);border:1px solid var(--border-strong);padding:12px;",
-    "  border-radius:10px;overflow-x:auto;margin:0}",
+    ".code pre{background:var(--code-bg);color:var(--code-text);border:1px solid var(--border-strong);",
+    "  padding:12px 46px 12px 14px;border-radius:12px;overflow-x:auto;margin:0;font-size:13px;line-height:1.55}",
+    ".code pre code{font-family:var(--mono);font-size:13px}",
+    // shell commands get a "$ " prompt in front (drawn by CSS, so Copy takes the command only)
+    ".code .cmd::before{content:'$ ';color:var(--accent-text)}",
     ".code pre code{background:none;color:inherit;padding:0}",
     ".draft pre{white-space:pre-wrap}",
-    ".copy{position:absolute;top:7px;right:7px;font-size:11px;border:1px solid var(--border-strong);border-radius:8px;",
-    "  padding:2px 8px;cursor:pointer;background:var(--bg);color:var(--muted)}",
+    ".copy{position:absolute;top:7px;right:7px;width:30px;height:30px;border:none;border-radius:8px;padding:0;",
+    "  cursor:pointer;background:none;color:var(--muted);display:flex;align-items:center;justify-content:center}",
+    ".copy:hover{color:var(--text);background:var(--surface)}.copy svg{width:17px;height:17px}",
+    ".copy.done{color:var(--accent-text)}",
     ".typing{color:var(--muted)}",
     ".typing::after{content:'';display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4) infinite}",
     "@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}",
@@ -270,12 +313,14 @@
     ".fb-send{background:var(--accent);color:var(--on-accent);border:none}",
     ".fb-skip{background:none;color:var(--muted);border:1px solid var(--border)}",
     ".cards{display:flex;flex-direction:column;gap:6px;margin-top:10px}",
-    ".card{display:flex;gap:10px;align-items:flex-start;text-decoration:none;color:var(--text);background:var(--bg);",
-    "  border:1px solid var(--border);border-left:3px solid var(--gold);border-radius:4px 12px 12px 4px;",
-    "  padding:8px 10px;font-size:12.5px;line-height:1.35}",
+    ".card{display:flex;gap:12px;align-items:center;text-decoration:none;color:var(--text);background:var(--card-bg);",
+    "  border:1px solid var(--border-strong);border-left:4px solid var(--gold);border-radius:14px;",
+    "  padding:10px 12px;font-size:12.5px;line-height:1.4}",
     ".card:hover{border-color:var(--accent);border-left-color:var(--gold)}",
-    ".card svg{width:16px;height:16px;flex:none;margin-top:1px;color:var(--accent-text)}",
-    ".card .t{font-weight:600}.card .s{color:var(--muted)}",
+    ".card svg{width:20px;height:20px;flex:none;color:var(--muted)}",
+    ".card .body{flex:1;min-width:0}",
+    ".card .t{font-weight:600;font-size:13.5px;color:var(--accent-text)}.card .s{color:var(--muted)}",
+    ".card .go-ico{width:16px;height:16px;color:var(--accent-text)}",
     ".tag{display:inline-block;white-space:nowrap;font-size:11px;padding:0 7px;border-radius:999px;margin-left:8px;",
     "  border:1px solid var(--border-strong);color:var(--accent-text);font-weight:500}",
     ".followup .bubble{font-size:13px;color:var(--muted);background:none;border:1px solid var(--border);padding:7px 12px}",
@@ -284,6 +329,7 @@
     "  border-radius:12px;padding:7px 12px;cursor:pointer;font-size:13px;display:inline-flex;align-items:center;gap:6px}",
     ".draft-btn svg{width:15px;height:15px;flex:none}",
     ".form .slack{margin:2px 0 6px;font-size:12.5px;opacity:.85}",
+    ".form .to{font-size:12.5px;color:var(--text);margin:-2px 2px 4px}.form .to b{color:var(--accent-text);font-weight:600}",
     ".ico-inline{display:inline-flex;vertical-align:-3px}.ico-inline svg{width:15px;height:15px}",
     ".form{display:flex;flex-direction:column;gap:6px;margin-top:8px}",
     ".form label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}",
@@ -291,15 +337,15 @@
     "  padding:7px 9px;font-size:13px;background:var(--bg);color:var(--text)}",
     ".form .go,.mail,.bubble a.mail{align-self:flex-start;border:none;background:var(--accent);color:var(--on-accent);",
     "  border-radius:12px;padding:8px 13px;cursor:pointer;font-weight:600;text-decoration:none;display:inline-block}",
-    ".foot{display:flex;align-items:flex-end;gap:8px;margin:0 12px 12px;padding:6px 6px 6px 14px;",
-    "  border:1px solid var(--border);border-radius:20px;background:var(--surface)}",
+    ".foot{display:flex;align-items:center;gap:8px;margin:4px 14px 14px;padding:6px 6px 6px 18px;",
+    "  border:1px solid var(--input-border);border-radius:28px;background:var(--surface)}",
     ".foot:focus-within{border-color:var(--accent)}",
-    ".foot textarea{flex:1;resize:none;border:none;outline:none;background:none;color:var(--text);font-size:14px;",
-    "  padding:7px 0;height:36px;max-height:120px;line-height:1.5}",
+    ".foot textarea{flex:1;resize:none;border:none;outline:none;background:none;color:var(--text);font-size:15px;",
+    "  padding:9px 0;height:42px;max-height:120px;line-height:1.5}",
     ".foot textarea::placeholder{color:var(--muted)}",
-    ".send{flex:none;width:36px;height:36px;border:none;border-radius:50%;background:var(--accent);color:var(--on-accent);",
+    ".send{flex:none;width:44px;height:44px;border:none;border-radius:50%;background:var(--accent);color:var(--on-accent);",
     "  cursor:pointer;display:flex;align-items:center;justify-content:center}",
-    ".send svg{width:18px;height:18px}",
+    ".send svg{width:20px;height:20px}",
     ".send:disabled{opacity:.5;cursor:default}",
     ".working{display:inline-flex;align-items:center;gap:8px;color:var(--muted)}",
     ".dots{display:inline-flex;gap:4px}.dots i{width:6px;height:6px;border-radius:50%;background:currentColor;",
@@ -325,6 +371,10 @@
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg>',
+    out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg>',
     doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>'
   };
 
@@ -337,7 +387,7 @@
     var suggestions = (Array.isArray(opts.suggestions) ? opts.suggestions : DEFAULT_SUGGESTIONS)
       .filter(function (q) { return typeof q === "string" && q.trim(); })
       .slice(0, 6).map(function (q) { return q.trim().slice(0, 200); });
-    var teaserText = opts.teaser === false ? "" : (typeof opts.teaser === "string" ? opts.teaser : "Any questions? Ask me.");
+    var teaserText = opts.teaser === false ? "" : (typeof opts.teaser === "string" ? opts.teaser : "Hi, I'm " + NAME + ". Ask me anything.");
     // shown (with moving dots) while the docs are searched, before the answer starts
     var THINK_MS = typeof opts.thinkMs === "number" ? opts.thinkMs : 1500;
     var SPEAK_MS = 900;
@@ -379,7 +429,8 @@
       '<button class="tclose" type="button" aria-label="Hide this message">&times;</button></div>' +
       '<section class="panel" role="dialog" aria-label="' + NAME + '" aria-hidden="true">' +
       '  <div class="head">' +
-      '    <div><div class="title">' + NAME + '</div></div>' +
+      '    <div class="hface" aria-hidden="true"></div>' +
+      '    <div><div class="title">' + NAME + '</div><div class="sub">' + SUBTITLE + '</div></div>' +
       '    <div class="actions">' +
       '      <button class="icon theme" type="button"></button>' +
       '      <button class="icon new" type="button" aria-label="Start a new chat" title="New chat">' + ICON.restart + '</button>' +
@@ -392,7 +443,7 @@
       '    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="popular">Popular</button></div>' +
       '  <div class="msgs" role="tabpanel" aria-live="polite"></div>' +
       '  <div class="pop" role="tabpanel" hidden></div>' +
-      '  <div class="foot"><textarea rows="1" placeholder="Ask about Ibex or Shaheen III" aria-label="Your question"></textarea>' +
+      '  <div class="foot"><textarea rows="1" placeholder="Message ' + NAME + '…" aria-label="Your question"></textarea>' +
       '  <button class="send" type="button" aria-label="Send">' + ICON.up + '</button></div>' +
       "</section>";
 
@@ -400,13 +451,14 @@
     var launcher = $(".launcher"), panel = $(".panel"), msgs = $(".msgs"), input = $("textarea"), send = $(".send");
     var teaser = $(".teaser"), themeBtn = $(".theme"), pop = $(".pop");
     var launcherFace = makeAvatar(launcher, 64);
-    // no face in the header: the assistant's face lives in the conversation, next to its replies
+    var headFace = makeAvatar($(".hface"), 56);           // Exa in the header, with the same faces as the replies
     var liveFace = null, liveWho = null;
     var history = load();
     var busy = false, faqPromise = null, timers = [], doneTimer = null;
 
     function setFace(s) {
       launcherFace.setState(s);
+      headFace.setState(s);
       if (liveFace) liveFace.setState(s);
       root.classList.toggle("busy", s === "thinking" || s === "replying");   // the colour line pulses
     }
@@ -441,8 +493,11 @@
         btn.addEventListener("click", function () {
           var code = btn.parentNode.querySelector("code").textContent;
           (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(
-            function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1500); },
-            function () { btn.textContent = "Select and copy"; });
+            function () {
+              btn.innerHTML = ICON.check; btn.classList.add("done"); btn.setAttribute("aria-label", "Copied");
+              setTimeout(function () { btn.innerHTML = ICON.copy; btn.classList.remove("done"); btn.setAttribute("aria-label", "Copy"); }, 1500);
+            },
+            function () { btn.title = "Select the text and copy it"; });
         });
       });
     }
@@ -454,7 +509,8 @@
       if (!window.KSLBoopFace || who.querySelector("svg")) return;     // BoopFace unavailable: keep the flat face
       var face = document.createElement("boop-face");
       face.setAttribute("size", "34");
-      face.setAttribute("skin", "915");
+      face.setAttribute("skin", window.KSLBoopFace.skin || "1920");
+      if (window.KSLBoopFace.eyes) face.setAttribute("eye-color", window.KSLBoopFace.eyes);
       face.setAttribute("motion", "reduce");
       face.setAttribute("wake-on", "manual");
       who.replaceChildren(face);
@@ -495,7 +551,8 @@
         if (!s || !linkAllowed(s.url)) return;             // only KSL / KAUST pages become cards
         var a = document.createElement("a");
         a.className = "card"; a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        a.innerHTML = ICON.doc + '<span><span class="t"></span><br><span class="s"></span><span class="tagbox"></span></span>';
+        a.innerHTML = ICON.book + '<span class="body"><span class="t"></span><br><span class="s"></span>' +
+                      '<span class="tagbox"></span></span>' + ICON.out.replace("<svg ", '<svg class="go-ico" ');
         a.querySelector(".t").textContent = s.title || "Documentation page";
         var where = s.section ? s.section : new URL(s.url).hostname;
         a.querySelector(".s").textContent = where;
@@ -586,6 +643,7 @@
           label.appendChild(document.createTextNode(month ? "Most asked in " + month : "Most asked this month"));
           pop.appendChild(label);
           faq.questions.forEach(function (q) { pop.appendChild(questionButton(q, askNow)); });
+          pop.appendChild(emailButton());
         } else {
           label.appendChild(document.createTextNode("Popular this month"));
           pop.appendChild(label);
@@ -595,6 +653,7 @@
                               "Until then, try one of these:";
           pop.appendChild(empty);
           suggestions.forEach(function (q) { if (typeof q === "string" && q.trim()) pop.appendChild(questionButton(q, askNow)); });
+          pop.appendChild(emailButton());
         }
       });
     }
@@ -636,13 +695,7 @@
         var mail = document.createElement("button");
         mail.type = "button"; mail.className = "starter email-start";
         mail.innerHTML = "<span>Email the KSL team</span>" + ICON.mail;
-        mail.addEventListener("click", function () {
-          if (busy) return;
-          var bubble = addRow("bot", render("Sure. Add what you can below, and the draft opens in your email app. " +
-                                            "Nothing is sent until you press send there."), "", false);
-          emailForm(bubble, true);
-          scroll();
-        });
+        mail.addEventListener("click", openEmail);
         box.appendChild(mail);
         scroll();
       });
@@ -650,10 +703,27 @@
 
 
 
+    function openEmail() {
+      // "Email the KSL team" (welcome) and "Draft an email" (Popular tab): the email form in the chat, empty
+      if (busy) return;
+      setTab("chat");
+      var bubble = addRow("bot", render("Sure. Choose who to send it to and add what you can below, and the draft " +
+                                        "opens in your email app. Nothing is sent until you press send there."), "", false);
+      emailForm(bubble, true);
+      scroll();
+    }
+    function emailButton() {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "starter email-start";
+      b.innerHTML = "<span>Draft an email</span>" + ICON.mail;
+      b.addEventListener("click", openEmail);
+      return b;
+    }
+
     function showHistory() {
       msgs.innerHTML = "";
       if (!history.length) {
-        addRow("bot", render("Hi! Ask me anything about Ibex or Shaheen III."), "", true);   // the face says hi
+        addRow("bot", render(WELCOME), "", true);   // the face says hi
         showStarters();
       }
       history.forEach(function (t) {
@@ -708,10 +778,15 @@
         var asked = realQuestions().filter(function (t) { return t.role === "user"; });
         var f = document.createElement("div");
         f.className = "form";
+        // "Send to" first: the team and its address (the server picks the same address from the choice)
         f.innerHTML =
-          '<label>What do you need help with?<textarea name="problem" rows="2" maxlength="1000"></textarea></label>' +
-          '<label>System<select name="system"><option value="">Not sure</option><option>Ibex</option><option>Shaheen III</option></select></label>' +
+          '<label>Send to<select name="system">' +
+          '<option value="Ibex">Ibex team</option>' +
+          '<option value="Shaheen III">Shaheen III team</option>' +
+          '<option value="">General KSL support</option></select></label>' +
+          '<p class="to">To: <b></b></p>' +
           '<p class="slack" hidden>Quick question? Ask on the <a href="' + IBEX_SLACK + '" target="_blank" rel="noopener noreferrer">Ibex Slack channel</a>.</p>' +
+          '<label>What do you need help with?<textarea name="problem" rows="2" maxlength="1000"></textarea></label>' +
           '<label>Partition or filesystem<input name="where" maxlength="200"></label>' +
           '<label>Job ID<input name="job_id" maxlength="50"></label>' +
           '<label>Exact error message<textarea name="error" rows="2" maxlength="2000"></textarea></label>' +
@@ -726,11 +801,14 @@
         if (prefill && prefill.problem) problem.value = String(prefill.problem).slice(0, 1000);
         else if (!opened && asked.length) problem.value = asked[asked.length - 1].content.slice(0, 1000);
         else problem.placeholder = "Describe what you need help with";
-        var sys = f.querySelector("[name=system]"), slack = f.querySelector(".slack");
-        if (prefill && prefill.system) sys.value = prefill.system;
-        function showSlack() { slack.hidden = sys.value !== "Ibex"; }   // Ibex users can also ask on Slack
-        sys.addEventListener("change", showSlack);
-        showSlack();
+        var sys = f.querySelector("[name=system]"), slack = f.querySelector(".slack"), to = f.querySelector(".to b");
+        sys.value = prefill && (prefill.system === "Ibex" || prefill.system === "Shaheen III") ? prefill.system : "";
+        function showTo() {
+          to.textContent = sys.value === "Ibex" ? "ibex@hpc.kaust.edu.sa" : "help@hpc.kaust.edu.sa";
+          slack.hidden = sys.value !== "Ibex";                 // Ibex users can also ask on Slack
+        }
+        sys.addEventListener("change", showTo);
+        showTo();
         problem.addEventListener("input", function () { var e = f.querySelector(".err"); if (e) e.remove(); });
         scroll();
         f.querySelector(".go").addEventListener("click", function () {

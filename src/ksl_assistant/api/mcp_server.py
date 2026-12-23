@@ -37,7 +37,7 @@ def build(ask: Callable[[str, str], str], allowed_hosts: list):
     from mcp.types import ToolAnnotations
 
     server = MCPServer(
-        name="ksl-docs", title="KSL Documentation Assistant", version="1.0",
+        name="ksl-docs", title="Exa, the KSL documentation assistant", version="1.0",
         website_url="https://docs.hpc.kaust.edu.sa",
         instructions="Use ask_ksl_docs for questions about KAUST's Ibex and Shaheen III supercomputers. Answers come "
                      "only from the KSL documentation; for account problems the user should contact the helpdesk "
