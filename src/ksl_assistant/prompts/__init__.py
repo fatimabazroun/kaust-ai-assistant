@@ -10,6 +10,10 @@
                       test answered a KACST question. Chosen on 15 Dec 2026: the 200-question benchmark showed no
                       loss (correctness 0.737, faithfulness 0.964, 0 wrong refusals). The chatbot uses this one.
 
+  system_prompt_lists.txt   the scope prompt plus one rule: list, limit and option questions get every item the
+                      chunks give. Being tested (24 Dec 2026): the Opus 5.5 comparison showed Exa leaves items out
+                      of lists and tables. Kept only if the 200-question benchmark shows it helps.
+
 load("system_prompt") returns a prompt's text. Libraries: pathlib (built in).
 """
 from pathlib import Path
