@@ -9,10 +9,9 @@
                       or personal devices get the exact refusal sentence. Being tested (14 Dec 2026) after the vLLM
                       test answered a KACST question. Chosen on 15 Dec 2026: the 200-question benchmark showed no
                       loss (correctness 0.737, faithfulness 0.964, 0 wrong refusals). The chatbot uses this one.
-
-  system_prompt_lists.txt   the scope prompt plus one rule: list, limit and option questions get every item the
-                      chunks give. Being tested (24 Dec 2026): the Opus 5.5 comparison showed Exa leaves items out
-                      of lists and tables. Kept only if the 200-question benchmark shows it helps.
+                      Since 28 Dec 2026 it also says: list, limit and option questions get every item the chunks
+                      give (200-question benchmark: correctness 0.746 -> 0.785, fully correct 110 -> 120,
+                      faithfulness 0.972 -> 0.964, within the judges' variation).
 
 load("system_prompt") returns a prompt's text. Libraries: pathlib (built in).
 """

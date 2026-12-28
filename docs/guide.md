@@ -252,6 +252,7 @@ and saves it as `data/faq/faq.json`. Only that approved list is ever shown.
 | **Approved monthly list** | Shows what people really ask, without showing anyone's own words | — |
 | **vLLM, 8-bit (fp8)** for the answer model | Same quality as the 4-bit in-process model and full-precision vLLM (all four within the judges' variation), faster than the in-process model, half the memory of full precision, and answers several people at once. Full precision is one setting away (a little faster, needs an 80 GB GPU) | 200-question benchmark, 15 Dec 2026 (below) |
 | **Scope rule in the instructions** (`system_prompt_scope.txt`) | Questions about other organisations or personal devices get the refusal sentence; no loss on the 200 questions | Same benchmark |
+| **Complete lists** (same file) | List, limit and option questions (GPU types, limits, versions) get every item the chunks give; found by comparing with Claude Opus 5.5 | 200-question benchmark, 28 Dec 2026: correctness 0.746 → 0.785, fully correct 110 → 120 |
 
 ## Results
 
