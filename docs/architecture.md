@@ -62,6 +62,8 @@ flowchart LR
 
 ## 2. Features
 
+![Exa on the documentation website](images/widget.png)
+
 **What users see**
 
 | Feature | What it does |
@@ -177,6 +179,8 @@ never falls inside a table row or a line of code. Each section starts with its p
 2. Exa drafts an answer for each.
 3. KSL staff edit and approve them on the review page (`/admin/faq`).
 4. Only approved answers appear under "Popular this month".
+
+How to review and approve them, with a picture of the review page: [popular_questions.md](popular_questions.md).
 
 ### 4.3 Every day: security and usage report
 
@@ -373,6 +377,8 @@ A report from the logs: what the safety checks caught, refusals, thumbs up and d
 | `architecture.md` | this document |
 | `guide.md` | how Exa works, the design decisions and their results, tips |
 | `deploy.md` | deployment on a server, HTTPS, MCP, ready answers, widget |
+| `troubleshooting.md` | common problems and how to fix them |
+| `popular_questions.md` | how KSL staff review and approve the popular questions |
 | `decisions.md` | how each design decision was made, with the experiments |
 | `deployment_architecture.md` | suggested production setup, hardware, cloud costs and future improvements |
 | `images/` | the figures used in these documents |

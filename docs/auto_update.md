@@ -1,30 +1,23 @@
-# Automatic updates when the docs change
+# Automatic updates when the documentation changes
 
 Every push to the KSL docs repository's `main` branch updates what the assistant searches, so it answers from the
 new documentation within minutes. Nobody runs anything by hand.
 
-```
-push to docs repo -> GitHub Actions workflow -> self-hosted runner on the chatbot server
-   -> infrastructure/docker/update_index.sh -> chunks -> compare -> new Qdrant collection -> check -> switch
-```
+## How an update starts
 
-## What happens in one update (`src/ksl_assistant/ingestion/update.py`)
+![How an update starts](images/update_trigger.png)
 
-1. **Skip if already done.** The same docs commit is never indexed twice.
-2. **Chunks.** The docs are split into chunks exactly as in the experiments (Sphinx chunks with section labels).
-3. **Compare.** New, changed and removed chunks are counted. If the docs changed but no chunk did, the live index
-   stays and only the commit is recorded.
-3b. **Security scan** of new and changed chunks. Real keys and tokens are replaced with `[REDACTED]` and listed (also
-   remove them from the docs). Text that reads like instructions to the model ("ignore previous instructions",
-   chat control tokens) stops the update before anything is indexed; a person reads the listed chunks and, if they
-   are fine, runs the update again with `--accept-flagged`. (None of the current 156 docs files trips either check.)
-4. **New collection.** A new Qdrant collection is built (`ksl_docs_<date>_<time>`). Unchanged chunks copy their
-   vectors from the live collection, so only new and changed ones are embedded.
-5. **Check.** The retrieval check questions are searched in the new collection. If it finds clearly fewer facts than
-   the live one (more than 2 points lower, `check.max_drop`), it is deleted and **not** switched on; the GitHub run
-   turns red and shows why.
-6. **Switch.** The chatbot searches the name `ksl_docs` (an alias). The alias moves to the new collection in one
-   step, so users never see a half-built index. The last 2 builds are kept, so the previous one can be switched back.
+## What happens in one update
+
+![What happens when the KSL documentation changes](images/docs_update.png)
+
+- **Suspicious text** in the documentation (text that reads like instructions to the model) stops the update before
+  anything is indexed. A person checks the listed sections and, if they are fine, runs the update again with
+  `--accept-flagged`. Real keys or tokens are replaced with `[REDACTED]` and listed.
+- **The test** fails if the new index scores more than 2 points lower than the live one (`check.max_drop` in
+  `configs/update_pipeline.yaml`).
+- **Only what changed is processed:** see [architecture.md, How a change is applied](architecture.md#how-a-change-is-applied)
+  and [How the documentation is cleaned](architecture.md#how-the-documentation-is-cleaned).
 
 The result of every run is in `logs/update/last_summary.md` and on the GitHub run page.
 

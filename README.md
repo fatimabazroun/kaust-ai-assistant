@@ -10,12 +10,14 @@ evaluation and recommendations.
 
 ## Features
 
+![Exa on the documentation website](docs/images/widget.png)
+
 - **Documented answers with sources:** every answer is based on the documentation and lists the pages it used.
 - **Follow-up questions:** earlier messages in the conversation are taken into account.
 - **Streaming answers:** answers appear word by word, with a stop button and a copy button on commands.
 - **Email draft:** when the documentation does not cover a question, Exa prepares an email to the right team
   (Ibex, Shaheen III or general KSL support).
-- **Popular questions and ready answers:** reviewed monthly by KSL staff on the review page.
+- **Popular questions and ready answers:** reviewed monthly by KSL staff on the review page ([how](docs/popular_questions.md)).
 - **MCP server:** Claude, VS Code and Cursor can query the documentation through the `ask_ksl_docs` tool.
 - **Automatic documentation updates:** a change to the docs repository rebuilds the search index, checks it, and
   switches to it only if search quality is maintained.
@@ -52,6 +54,8 @@ technical report).
 | see the suggested deployment, hardware and costs | [docs/deployment_architecture.md](docs/deployment_architecture.md) |
 | set up the automatic docs update | [docs/auto_update.md](docs/auto_update.md) |
 | check the security controls | [docs/security.md](docs/security.md) |
+| review and approve the popular questions | [docs/popular_questions.md](docs/popular_questions.md) |
+| fix a problem | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | add a new pipeline step | [docs/adding_a_step.md](docs/adding_a_step.md) |
 
 ## Get the code

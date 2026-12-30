@@ -1,7 +1,10 @@
-# Deploying the KSL Assistant
+# Deploying Exa
 
 Everything is ready to run with Docker on one GPU server. What KSL needs to provide: **the server**, **a web address
-with HTTPS** for the chatbot, and **two lines on the docs site**.
+with HTTPS** for the chatbot, and **two lines on the docs site**. Hardware options, costs and cloud designs are in
+[deployment_architecture.md](deployment_architecture.md).
+
+![Recommended setup](images/recommended_setup.png)
 
 ## What runs
 
@@ -10,12 +13,13 @@ with HTTPS** for the chatbot, and **two lines on the docs site**.
 | `qdrant` | the search database (Qdrant 1.19.1), reachable only from the other containers | volume `qdrant_data` |
 | `chatbot` | the web service + widget files on port 8000 (only on the server itself; the reverse proxy publishes it) | `../logs`, `../data/faq`, model cache |
 | `indexer` | builds the search index from the docs, checks it, switches the chatbot to it, then exits | `../data/chunks`, `../logs` |
-| `vllm` (optional) | a vLLM server for faster answers and several users at once | model cache |
+| `vllm` | the answer model (Qwen3.8-27B, 8-bit) on vLLM; answers several visitors at once | model cache |
 
 ## Server requirements
 
-- Linux with an NVIDIA GPU: **A100 80 GB** recommended (tested). The chatbot needs ~31 GB with the in-process model
-  (`KSL_BACKEND=hf`), plus ~9 GB while a docs update runs. vLLM with the full model needs an 80 GB GPU of its own.
+- Linux with an NVIDIA GPU: **A100 80 GB** recommended (tested). The answer model needs about 28 GB in 8-bit and the
+  search models about 9 GB; the rest is working memory for answers. Other GPUs:
+  [deployment_architecture.md, Hardware](deployment_architecture.md#4-hardware).
 - NVIDIA driver supporting CUDA 12.8, Docker with the Compose plugin, and the NVIDIA Container Toolkit.
 - ~150 GB disk (models ~70 GB, image ~15 GB, index and logs small).
 - Outbound HTTPS to Hugging Face (first start, to download the models) and to GitHub (the update runner).
@@ -36,6 +40,8 @@ Fill in `infrastructure/docker/.env`:
 - `KSL_HISTORY_SECRET`: `openssl rand -hex 32` (keep it; changing it only makes open chats lose their earlier context)
 - `QDRANT_API_KEY` and `VLLM_API_KEY`: two more `openssl rand -hex 32` values (the search database and the model server answer only requests with these keys)
 - `KSL_MODEL_REVISION`: the Qwen3.8-27B commit on Hugging Face (pin it, so a model update never changes answers unseen)
+- `KSL_BACKEND=vllm` (already the default) and `VLLM_VERSION`: a pinned vLLM image version that supports Qwen3.8 and
+  the server's CUDA driver
 - `DOCS_PATH=/srv/ksl-docs`, `DOCS_SOURCE_SUBDIR=docs/source`
 - `KSL_ALLOWED_ORIGINS=https://docs.hpc.kaust.edu.sa`, `KSL_TRUST_PROXY=1`
 
@@ -51,11 +57,13 @@ cat ../logs/update/last_summary.md       # "Result: switched" and the check scor
 
 The first run downloads the search models and the BM25 file into the cache volumes.
 
-### 3. Start the chatbot
+### 3. Start the model server and the chatbot
 
 ```bash
+docker compose --profile vllm up -d vllm
+docker compose logs -f vllm              # wait until the model is loaded (first start downloads Qwen)
 docker compose up -d chatbot
-docker compose logs -f chatbot           # "Engine ready" after a few minutes (first start downloads Qwen)
+docker compose logs -f chatbot           # "Engine ready" after a few minutes
 curl -s http://127.0.0.1:8000/health     # {"status": "ok", ...}
 ```
 
@@ -116,7 +124,8 @@ the review page and pick last month's questions or this month so far; it runs in
 in when it is done (it groups similar questions by shared words; the monthly cron job uses the embedding model).
 
 A KSL person then opens `https://assistant.hpc.kaust.edu.sa/admin/faq`, enters the admin key, edits questions and
-answers, ticks the ones to show, and presses **Save approved**. Only ticked entries appear in the Popular tab and as
+answers, switches on **Show in chat** for the ones to show, and presses **Save approved**
+(step by step, with a picture: [popular_questions.md](popular_questions.md)). Only ticked entries appear in the Popular tab and as
 instant answers when clicked. To be emailed when a draft is ready, set `KSL_SMTP_HOST`, `KSL_SMTP_PORT`,
 `KSL_NOTIFY_TO`, `KSL_NOTIFY_FROM` and `KSL_REVIEW_LINK` in `.env`; without them the page shows a banner instead.
 After a docs update, ready answers whose docs chunks changed are taken offline and listed on the page until they
@@ -141,25 +150,6 @@ If the docs site has a Content-Security-Policy, allow the assistant's address in
 Set up the GitHub runner and the workflow: [auto_update.md](auto_update.md). After that, every push to the docs'
 main branch updates the index within ~15 minutes, and only if the check passes.
 
-### 7. Monthly "Popular this month"
-
-Cron on the 1st of each month, then a person approves the draft (see [guide.md](guide.md#the-chat-widget)):
-
-```cron
-0 3 1 * * cd /srv/ksl-assistant/docker && docker compose exec -T chatbot python -m ksl_assistant.insights.popular_questions
-```
-
-It writes `data/faq/faq_draft_<month>.json` on the server. A KSL person edits it, sets `"approved": true` and saves it
-as `data/faq/faq.json`; the widget shows it at once (no restart).
-
-## Faster answers: vLLM (optional)
-
-1. In `infrastructure/docker/.env`: `KSL_BACKEND=vllm`, `VLLM_VERSION=<a vLLM image version that supports Qwen3.8>`.
-2. `docker compose --profile vllm up -d vllm` and wait for it to load, then `docker compose up -d chatbot`.
-
-vLLM answers several visitors at once and streams faster. The answers were tested with the in-process model; run
-the smoke test (and ideally the 200-question benchmark in the experiments repo) after switching.
-
 ## Looking after it
 
 | What | Where |
@@ -169,6 +159,7 @@ the smoke test (and ideally the 200-question benchmark in the experiments repo) 
 | Weekly security check | `docker compose exec chatbot python -m ksl_assistant.observability.security_report --days 7` (injection-like questions, leaks caught, secrets removed, rate limits) |
 | A visitor reports a bad answer | Ask for the time, or the `X-Request-ID`; find its line in `logs/chatbot/chat_<date>.jsonl` (question, chunks, scores, flags) |
 | Before each code update | `pip-audit -r requirements.txt` for known vulnerabilities in the packages |
+| Something is not working | [troubleshooting.md](troubleshooting.md) |
 | A docs update stopped as "flagged" | Read the chunks listed in `logs/update/last_summary.md`; if they are fine, rerun the update with `--accept-flagged` |
 | Last docs update | `logs/update/last_summary.md`, and the GitHub run page |
 | Go back to the previous docs build | [auto_update.md → Switching back](auto_update.md#switching-back-to-the-previous-build) |
